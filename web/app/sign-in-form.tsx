@@ -14,6 +14,9 @@ export function SignInForm() {
           name="studentNumber"
           type="text"
           inputMode="numeric"
+          pattern="[0-9]{9}"
+          maxLength={9}
+          title="9 digits, no dash, e.g. 202401096"
           autoComplete="username"
           autoCapitalize="off"
           spellCheck={false}

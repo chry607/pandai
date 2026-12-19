@@ -10,9 +10,10 @@ export type SignInState = { error: string } | null;
 const WRONG = "Wrong student number or password.";
 
 export async function signInWithStudentNumber(_prev: SignInState, form: FormData): Promise<SignInState> {
-  const studentNumber = String(form.get("studentNumber") ?? "").replace(/\D/g, "");
+  const studentNumber = String(form.get("studentNumber") ?? "").trim();
   const password = String(form.get("password") ?? "");
-  if (!studentNumber || !password) return { error: WRONG };
+  // Student numbers are exactly 9 digits, no dash: 202401096.
+  if (!/^\d{9}$/.test(studentNumber) || !password) return { error: WRONG };
 
   let email: string | undefined;
   try {
@@ -25,10 +26,15 @@ export async function signInWithStudentNumber(_prev: SignInState, form: FormData
     console.error("student number lookup failed", e);
     return { error: "Sign-in is unavailable right now. Try again in a moment." };
   }
-  if (!email) return { error: WRONG };
+  if (!email) {
+    console.warn("sign-in: no allowlisted user with that student number");
+    return { error: WRONG };
+  }
 
   const { error } = await auth.signIn.email({ email, password });
   if (error) {
+    // Logged so a refused origin or unverified email is not mistaken for a wrong password.
+    console.warn("sign-in: Neon Auth refused", error.status, error.code, error.message);
     return { error: error.status && error.status < 500 ? WRONG : "Sign-in is unavailable right now. Try again in a moment." };
   }
   redirect("/account");
