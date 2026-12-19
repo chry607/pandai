@@ -23,3 +23,4 @@ tasks/generators/
 # pip install leftovers
 build/
 *.egg-info/
+.taste-skill/
