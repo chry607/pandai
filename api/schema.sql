@@ -9,6 +9,10 @@ create table if not exists users (
     created_at  timestamptz not null default now()
 );
 
+-- Students sign in to the website with their student number (digits only, e.g. 202112345).
+alter table users add column if not exists student_number text unique
+    check (student_number ~ '^[0-9]+$');
+
 -- Personal tokens for the icaic CLI. Only the sha256 is stored.
 create table if not exists api_tokens (
     id           bigserial primary key,

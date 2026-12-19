@@ -2,6 +2,7 @@
 
     python admin.py migrate
     python admin.py add-user coach@up.edu.ph --role coach --name "Coach"
+    python admin.py add-user juan@up.edu.ph --role student --student-number 2021-12345
     python admin.py new-token coach@up.edu.ph --name "coach laptop"   # prints the token once
     python admin.py revoke-tokens coach@up.edu.ph
 """
@@ -18,6 +19,7 @@ def main():
     sub.add_parser("migrate")
     p = sub.add_parser("add-user"); p.add_argument("email"); p.add_argument("--role", required=True,
         choices=["student", "coach", "admin"]); p.add_argument("--name")
+    p.add_argument("--student-number", help="the website login; dashes and spaces are dropped")
     p = sub.add_parser("new-token"); p.add_argument("email"); p.add_argument("--name", required=True)
     p = sub.add_parser("revoke-tokens"); p.add_argument("email")
     a = ap.parse_args()
@@ -27,10 +29,15 @@ def main():
             conn.execute((Path(__file__).parent / "schema.sql").read_text())
             print("schema up to date")
         elif a.cmd == "add-user":
-            conn.execute("""insert into users (email, name, role) values (lower(%s), %s, %s)
+            number = "".join(c for c in a.student_number if c.isdigit()) if a.student_number else None
+            if a.student_number is not None and not number:
+                raise SystemExit("--student-number must contain digits")
+            conn.execute("""insert into users (email, name, role, student_number) values (lower(%s), %s, %s, %s)
                             on conflict (email) do update set role = excluded.role,
-                            name = coalesce(excluded.name, users.name)""", (a.email, a.name, a.role))
-            print(f"{a.email}: {a.role}")
+                            name = coalesce(excluded.name, users.name),
+                            student_number = coalesce(excluded.student_number, users.student_number)""",
+                         (a.email, a.name, a.role, number))
+            print(f"{a.email}: {a.role}" + (f", student number {number}" if number else ""))
         elif a.cmd == "new-token":
             user = conn.execute("select id from users where email = lower(%s)", (a.email,)).fetchone()
             if user is None:

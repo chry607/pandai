@@ -1,8 +1,9 @@
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { auth } from "@/lib/auth/server";
 import { profileQuery, realtime } from "@/lib/realtime";
-import { LiveProfile, SignInForm } from "./client";
+import { LiveProfile } from "./client";
 
 export default function AccountPage() {
   return (
@@ -19,7 +20,7 @@ export default function AccountPage() {
 async function Account() {
   await connection();
   const { data: session } = await auth.getSession();
-  if (!session?.user) return <SignInForm />;
+  if (!session?.user) redirect("/");
   return (
     <LiveProfile
       userId={session.user.id}
