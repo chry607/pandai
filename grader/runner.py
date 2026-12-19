@@ -171,6 +171,33 @@ def publish_task(package_url: str) -> dict:
 def _publish(src: Path, api) -> dict:
     from grader import kit
 
+    graded = _store_and_grade(src)
+    if not graded["ok"]:
+        return graded
+    spec, ver, task_in = taskpkg.load_spec(src), graded["version"], Path("/inputs") / graded["task"] / graded["version"]
+    mins, scs = graded["min_by_split"], graded["sc_by_split"]
+
+    # 3. only now: the public kit → Hugging Face
+    repo = f"{HF_ORG}/icaic-{spec.id}"
+    with tempfile.TemporaryDirectory() as tmp:
+        kit_dir = kit.build_kit(src, Path(tmp) / spec.id, ver)
+        api.create_repo(repo, repo_type="dataset", private=False, exist_ok=True)
+        commit = api.upload_folder(folder_path=kit_dir, repo_id=repo, repo_type="dataset",
+                                   commit_message=f"publish {spec.id} {ver}", delete_patterns="*")
+
+    record = {"ok": True, "task": spec.id, "version": ver, "spec": spec.model_dump(),
+              "hf_repo": repo, "hf_revision": commit.oid, "min_by_split": mins, "sc_by_split": scs,
+              "reference_wall_s": graded["reference_wall_s"],
+              "published_at": datetime.now(timezone.utc).isoformat()}
+    (task_in / "publish.json").write_text(json.dumps(record, indent=1))
+    (task_in.parent / "current.json").write_text(json.dumps({"version": ver}))
+    INPUTS.commit()
+    return record
+
+
+def _store_and_grade(src: Path) -> dict:
+    """Steps 1-2 of publishing: package check, hidden data → Volumes, baseline + reference graded
+    in sandboxes. Nothing public; the task's published version (current.json) is not changed."""
     if problems := taskpkg.check_package(src):
         return {"ok": False, "problems": problems}
     spec = taskpkg.load_spec(src)
@@ -203,22 +230,36 @@ def _publish(src: Path, api) -> dict:
     if problems:
         return {"ok": False, "version": ver, "problems": problems, "min": mins, "sc": scs}
 
-    # 3. only now: the public kit → Hugging Face
-    repo = f"{HF_ORG}/icaic-{spec.id}"
-    with tempfile.TemporaryDirectory() as tmp:
-        kit_dir = kit.build_kit(src, Path(tmp) / spec.id, ver)
-        api.create_repo(repo, repo_type="dataset", private=False, exist_ok=True)
-        commit = api.upload_folder(folder_path=kit_dir, repo_id=repo, repo_type="dataset",
-                                   commit_message=f"publish {spec.id} {ver}", delete_patterns="*")
+    return {"ok": True, "task": spec.id, "version": ver, "min_by_split": mins, "sc_by_split": scs,
+            "reference_wall_s": res["reference"]["wall_s"], "runs": res}
 
-    record = {"ok": True, "task": spec.id, "version": ver, "spec": spec.model_dump(),
-              "hf_repo": repo, "hf_revision": commit.oid, "min_by_split": mins, "sc_by_split": scs,
-              "reference_wall_s": res["reference"]["wall_s"],
-              "published_at": datetime.now(timezone.utc).isoformat()}
-    (task_in / "publish.json").write_text(json.dumps(record, indent=1))
-    (task_in.parent / "current.json").write_text(json.dumps({"version": ver}))
-    INPUTS.commit()
-    return record
+
+@app.function(image=RUNNER, volumes={"/inputs": INPUTS, "/labels": LABELS}, timeout=4 * 3600)
+def dry_run_task(package_zip: bytes) -> dict:
+    """Grade a task in the cloud like publishing does, without publishing it (no Hugging Face)."""
+    with tempfile.TemporaryDirectory() as work:
+        (Path(work) / "package.zip").write_bytes(package_zip)
+        try:
+            src = taskpkg.unpack(Path(work) / "package.zip", work)
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "problems": [f"could not read the package: {exc}"]}
+        return _store_and_grade(src)
+
+
+@app.local_entrypoint()
+def dry_run(task_dir: str):
+    """modal run grader/runner.py::dry_run --task-dir tasks/<id>   (developer machine; small tasks:
+    the zip is sent as the call's argument)"""
+    if problems := taskpkg.check_package(task_dir):
+        raise SystemExit("not publishable:\n  " + "\n  ".join(problems))
+    with tempfile.TemporaryDirectory() as tmp:
+        data = taskpkg.pack(task_dir, Path(tmp) / "p.zip").read_bytes()
+    r = dry_run_task.remote(data)
+    for name, run in (r.get("runs") or {}).items():
+        print(f"{name}: {run['verdict']}  time {run['wall_s']}s  peak {run['peak_rss_mb']} MB  attempts {run['attempts']}")
+        for split, sr in run["splits"].items():
+            print(f"    {split:<14} {sr['raw']}")
+    print("OK: publishing would accept this task" if r["ok"] else "REFUSED:\n  " + "\n  ".join(r["problems"]))
 
 
 @app.local_entrypoint()
