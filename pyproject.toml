@@ -1,0 +1,27 @@
+# The `icaic` CLI (cli/) with the grader core it runs locally (grader/).
+#   pip install "icaic[contest] @ git+https://github.com/chry607/pandai"
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "icaic"
+version = "0.1.0"
+description = "ICAIC practice platform: write, test and publish tasks"
+requires-python = ">=3.11"
+dependencies = ["numpy>=2", "pyyaml>=6", "pydantic>=2"]
+
+[project.optional-dependencies]
+# Must equal grader/image.py PINS (checked by grader/tests/test_cli.py): local grading uses
+# the same package versions as the judge.
+contest = ["numpy==2.5.5", "pandas==3.1.2", "scipy==1.18.1", "scikit-learn==1.10.0"]
+
+[project.scripts]
+icaic = "icaic_cli.main:main"
+
+[tool.setuptools]
+packages = ["grader", "grader.sandbox", "icaic_cli"]
+package-dir = { "icaic_cli" = "cli/icaic_cli" }
+
+[tool.setuptools.package-data]
+icaic_cli = ["template/*", "template/*/*"]

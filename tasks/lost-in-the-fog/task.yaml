@@ -1,0 +1,9 @@
+id: lost-in-the-fog
+title: Lost in the Fog
+metric: path efficiency
+direction: higher
+time_limit_s: 900
+size_limit_mb: 10
+gpu: false
+test_visibility: after_date
+entry: solution.py

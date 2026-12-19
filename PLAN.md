@@ -21,13 +21,13 @@ One developer (me), 1–2 months. **Goal:** the team practices on contest-identi
 | Database + job queue | Neon Postgres | Free tier |
 | File storage | **Cloudflare R2**: submissions, plus a private copy of hidden data for the backup worker | Free to 10 GB, then ≈ $0.015/GB-month |
 | Grading, primary | Modal Sandboxes (T4 or CPU, no network), **only I have a Modal account** | **$30/month free credit; workspace budget set to $30** |
-| Grading, backup | Lightning AI worker (Docker `--network none`), used when the Modal credit runs out | Free (CPU Studio); GPU only with Lightning credits |
-| Public task data (kit + dev data) | Hugging Face public dataset repo per task | Free |
+| Grading, backup | Self-hosted worker on my own machine (Docker `--network none`), started by hand when the Modal credit runs out | $0 (my hardware, CPU only) |
+| Public task data (kit + dev data) | Hugging Face org **`icaic-upd`**: one public dataset repo per task, `icaic-upd/icaic-<task>` | Free |
 | Hidden task data (inputs + labels) | **Modal Volumes** (primary) + **private R2 bucket** (backup worker); never on HF, never in a kit | Free / ≈ $1/month |
 | Login | Google, limited to `@up.edu.ph`, plus an allowlist | Free |
 | Local testing | Task kit + public data → `check.py` on the student's own machine (section 8) | $0 |
 | Submissions | Web upload now; `icaic submit` CLI when students join. Entry file `solution.py` or `solution.ipynb`, ≤10 MB | — |
-| Dev compute | Phase 0: my laptop + Modal. Phase 1: students on Lightning + RunPod (section 4) | $0 to me |
+| Dev compute | Phase 0: my laptop + Modal. Phase 1: students on their laptops + Kaggle + RunPod (section 4) | $0 to me |
 
 Test-score visibility in practice: set by the coach per task (`hidden` / `after_submission` / `after_date`).
 
@@ -37,7 +37,7 @@ Test-score visibility in practice: set by the coach per task (`hidden` / `after_
                       kit + data/public
                            │ icaic get / "Download kit"
                            ▼
-Student machine (laptop / Lightning / RunPod)
+Student machine (laptop / Kaggle / RunPod)
    edits solution.py|ipynb, runs check.py (same harness as the grader, public dev split)
    │ web upload / icaic submit
    ▼
@@ -47,7 +47,7 @@ Next.js on Vercel ──(5-min JWT)──► FastAPI on Render (control plane) �
                             │ dispatcher: Modal spend < cap → push to Modal
                             │             otherwise         → stays queued for the backup worker
              ┌──────────────┴───────────────────────┐
-     PRIMARY: Modal executor                 BACKUP: Lightning worker (pulls jobs)
+     PRIMARY: Modal executor                 BACKUP: self-hosted worker (pulls jobs)
      run_submission(id) (max_containers=4)   worker.py claims a job (SKIP LOCKED)
        zip from R2 → ONE sandbox:              zip + hidden inputs from R2 (cached)
        block_network, T4 iff gpu,              → Docker --network none, 4 CPU, 32 GB,
@@ -69,7 +69,7 @@ Keep-alive: cron-job.org / GitHub Actions hits GET /internal/tick every 10 min
 ## 4. Compute: two phases
 
 ### Phase 0: development (now, I'm the only user)
-Everything runs on **my Modal + my laptop**. No Lightning, no RunPod yet.
+Everything runs on **my Modal + my laptop**. No RunPod yet.
 
 | Work | Where | Cost |
 |---|---|---|
@@ -81,24 +81,24 @@ Everything runs on **my Modal + my laptop**. No Lightning, no RunPod yet.
 
 - Rule: **develop on CPU and tiny data**, and use the GPU only to prove the GPU path works.
 - Expected spend: about **$5–15/month** out of $30. The Modal workspace budget stays at $30 as the hard cap.
-- Lightning credits stay unused until students join (check their expiry date).
 
 ### Phase 1: students join (after M3)
 | Tool | Job | Who pays |
 |---|---|---|
-| **Lightning AI** free CPU Studio | Editor, files, CPU tests; GPU tests on a T4 using its free credits | Free |
-| **RunPod** RTX 2000 Ada (~$0.24/h, 16 GB) | GPU tests once Lightning credits run out | Students (or a team account I fund) |
+| **Own laptop** | Editor, files, CPU tests (`icaic test`) | Free |
+| **Kaggle** notebooks | GPU tests on a free T4 (weekly GPU quota) | Free |
+| **RunPod** RTX 2000 Ada (~$0.24/h, 16 GB) | GPU tests once the Kaggle quota runs out | Students (or a team account I fund) |
 | **My Modal** | **Grading only**, through the website / CLI | My $30 |
-| **My Lightning Studio** | **Backup grader** (`worker.py`) when the Modal credit runs out | Free (CPU) |
+| **My own machine** | **Backup grader** (`worker.py`) when the Modal credit runs out | Free (CPU) |
 
-- Student loop: `icaic get` → edit → `icaic test` (CPU) → GPU test if needed (Lightning T4, else a RunPod pod from the `icaic-contest` template, then **terminate**) → `icaic submit` → Modal grades.
-- Each student's private GitHub repo carries code between Lightning and RunPod; data always comes from `icaic get`.
-- One environment everywhere: `grader/image.py` → `requirements-contest.txt`, `setup_lightning.sh`, `env/Dockerfile` (RunPod template).
+- Student loop: `icaic get` → edit → `icaic test` (CPU) → GPU test if needed (Kaggle T4, else a RunPod pod from the `icaic-contest` template, then **terminate**) → `icaic submit` → Modal grades.
+- Each student's private GitHub repo carries code between the laptop, Kaggle and RunPod; data always comes from `icaic get`.
+- One environment everywhere: `grader/image.py` → `requirements-contest.txt` (laptop, Kaggle `pip install`), `env/Dockerfile` (RunPod template, backup worker).
 - Rules: fp16 not bf16 (the T4 has no bf16); the task page shows the reference time on the T4 vs the RTX 2000 Ada; no internet at grading.
 - Students never test on my Modal: 4 users × ~20 GPU-h of testing ≈ $60/month, far over budget.
-- GPU testing cost per student after Lightning credits: ≈ 20 h/month ≈ **$4–6/month** on RunPod.
+- GPU testing cost per student after the Kaggle quota: ≈ 20 h/month ≈ **$4–6/month** on RunPod.
 
-**Ruled out:** SageMaker (Studio Lab closed, paid Studio bills my card), Northflank, ClearML, HF ZeroGPU/Jobs, SaladCloud, DigitalOcean GPUs (RTX 4000 Ada $0.76/h, bills when powered off). Kaggle stays an optional free T4 for students.
+**Ruled out:** Lightning AI (free credits vanished with no spend logged, Dec 2026; free Studios sleep after 10 min; *revisit only if, in Phase 1, the backup queue often waits because my machine is off: a free CPU Studio could host `worker.py` if `--network none` and a remote Studio wake both pass, as the old M7 tests A–F checked*), SageMaker (Studio Lab closed, paid Studio bills my card), Northflank, ClearML, HF ZeroGPU/Jobs, SaladCloud, DigitalOcean GPUs (RTX 4000 Ada $0.76/h, bills when powered off). Colab stays an optional extra for students.
 
 ## 5. Repo layout (monorepo)
 ```
@@ -116,13 +116,13 @@ grader/                Modal app + pure logic (Python 3.13)
 api/                   FastAPI + SQLAlchemy + Alembic, deployed on Render (render.yaml)
   main.py, auth.py, routes/{tasks,submissions,contests,tokens,admin,internal}.py,
   kit.py, storage.py (R2), dispatch.py (Modal vs backup), models.py, migrations/
-worker/                backup grader for a Lightning Studio: worker.py (claim → Docker run → score → post)
+worker/                backup grader on my own machine: worker.py (claim → Docker run → score → post)
 web/                   Next.js App Router + Auth.js (Google)
 cli/                   `icaic` CLI (Phase 1): login, get, test, submit, status
 tasks/                 example task packages + README.md (the spec)
   tabular-demo/        CPU task, entry solution.py (binary classification, accuracy)
   shapes-demo/         GPU task, entry solution.ipynb (synthetic 32×32 shape images, CNN reference)
-env/                   generated from image.py: requirements-contest.txt, setup_lightning.sh,
+env/                   generated from image.py: requirements-contest.txt,
                        Dockerfile (→ GHCR icaic-contest = RunPod template)
 docs/                  students.md (sections 4 + 8), coach.md (authoring + publishing)
 ```
@@ -149,10 +149,10 @@ data/private/<split>/{inputs,labels}/ prevalidation, validation, test → Modal 
 
 ## 7. Grading pipeline (security-critical core)
 1. **Submit (API):** web (5-min JWT) and CLI (personal token) hit the same endpoint and the same checks: user is allowlisted; task or contest is open; fewer than 30 counted submissions; ≤ size limit; contains the task's entry file; only `.py`, `.ipynb` and small data files; quota / mock caps / budget reserve have room; sha256 differs from earlier submissions ("already submitted"). A rejected upload costs $0. Save the zip to R2, insert a `queued` row, then **dispatch** (below). Neon is the queue (no Redis/Celery).
-2. **Dispatch (`api/dispatch.py`):** if this month's estimated Modal spend (from `gpu_usage`) is under the cap ($29), call the deployed Modal function `run_submission.spawn(id)` (Modal token is a Render secret) and set `executor = modal`. Otherwise leave the job `queued` for the backup worker. If a Modal run ends with `spend_limit`, the job goes back to `queued` (Crash, not counted) and the backup picks it up. GPU jobs are claimed only by a worker started with `--gpu`; otherwise they wait and show "waiting for GPU grading (resets <date>)".
+2. **Dispatch (`api/dispatch.py`):** if this month's estimated Modal spend (from `gpu_usage`) is under the cap ($29), call the deployed Modal function `run_submission.spawn(id)` (Modal token is a Render secret) and set `executor = modal`. Otherwise leave the job `queued` for the backup worker. If a Modal run ends with `spend_limit`, the job goes back to `queued` (Crash, not counted) and the backup picks it up. The backup worker is CPU-only, so GPU jobs are never claimed by it: they wait and show "waiting for GPU grading (resets <date>)".
 3. **One sandbox run per submission** (training happens once): `grader.run` gets the training data plus the prevalidation, validation and test inputs, and returns `{split: outputs}`. The harness validates and saves each split's outputs separately.
 4. **Sandbox (Modal):** contest image, `block_network=True`, `gpu="T4"` iff `task.gpu`, `cpu=(0.5, 4)` (Modal counts **physical** cores; 4 ≈ the contest's 8 vCPU), `memory=(2048, 32768)` (request, limit: Modal bills max(request, usage)), `timeout = limit + 60 s`. Mounts: the submission (downloaded from R2 by the runner, copied in), `task-inputs` for this task/version (all splits, read-only), `grader.py`. **No labels, no secrets, no DB.** `harness.py` times from process start (SIGALRM at the limit), loads the entry (`.py` import or `.ipynb` cells), calls `grader.run`, validates, and writes outputs safely.
-5. **Backup run (Lightning `worker.py`), on demand:** the free plan sleeps a Studio after 10 min idle and an idle poller doesn't count as activity, so the Studio is **not** kept always on. When a job lands in the backup queue, the API (or `/internal/tick`) wakes the Studio with the Lightning SDK (Lightning API key = Render secret) and starts `worker.py`; the worker drains the queue, exits after ~5 min with no jobs, and the Studio goes back to sleep. Docker images don't survive sleep, so the worker pulls `icaic-contest:cpu` (same pinned versions, CPU-only torch, much smaller) from GHCR on each wake. The worker claims a job with `POST /internal/jobs/claim` (`SELECT … FOR UPDATE SKIP LOCKED`, heartbeat every 30 s), downloads the zip and the task's hidden inputs from R2 (cached per task version), runs the same harness in `docker run --network none --memory 32g --cpus 4 --read-only` with the `icaic-contest:cpu` image, as a non-root user, with only the submission and inputs mounted. The worker token and labels stay on the host. The website marks these "graded on backup (CPU, 4 cores)".
+5. **Backup run (self-hosted `worker.py`), started by hand:** when the Modal credit runs out, I run `python worker.py` on my own machine (laptop or any Linux box with Docker); `/admin/usage` and a dashboard banner show when the backup queue is non-empty. The worker drains the queue and exits after ~5 min with no jobs. It uses `icaic-contest:cpu` (same pinned versions, CPU-only torch, much smaller) from GHCR. The worker claims a job with `POST /internal/jobs/claim` (`SELECT … FOR UPDATE SKIP LOCKED`, heartbeat every 30 s), downloads the zip and the task's hidden inputs from R2 (cached per task version), runs the same harness in `docker run --network none --memory <host-fit> --cpus 4 --read-only` with the `icaic-contest:cpu` image, as a non-root user, with only the submission and inputs mounted. The worker token and labels stay on the host. The website marks these "graded on backup (CPU, 4 cores)".
 6. **Score (per split):** on Modal, the `score_submission` function with the labels Volume; on the backup, the worker host outside the container with labels from R2. Same `verdicts.judge_stage` code in both. Results go to `POST /internal/jobs/{id}/result` (executor token); the API writes Neon. `verdicts.judge_stage`: termination reason / exit code / untrusted `result.json` → verdict; on OK: safe load (size-capped) → `validate` again → `score` → finite check. Test scores are stored but shown only when the visibility rules allow.
 7. **Status:** `queued → running → scoring → done`; Crash → retry; claims with no heartbeat for 2 min → back to `queued` (reaper in `/internal/tick`).
 8. **Verdicts:** ImportError or missing entry point or failed validation → PE; other exceptions (incl. syntax errors in a cell) → RE; timeout → TLE; memory limit or SIGKILL → MLE; platform failures (start_failed, preempted, platform_error, …) → **Crash, retried automatically up to 2 times, not counted**. In-sandbox results can't claim Crash (that would be forgeable).
@@ -184,7 +184,8 @@ icaic submit             uploads the entry file → same endpoint and checks as 
 icaic status             last verdicts
 ```
 - Personal tokens: stored hashed, revocable, scope read-tasks + submit. A `gh`-style device flow can come later.
-- Students get read access to the public HF repos only (HF org read-only team). The platform HF token never leaves the server.
+- Students need no HF account: the task repos are public and download anonymously. Only I (and later the coach) are members of `icaic-upd`.
+- The platform HF token is the fine-grained `pandai-icaic` token, scoped to `icaic-upd` with repo write only (no user, inference, jobs or billing scopes). It lives only in the Modal secret `icaic-hf` (`HF_TOKEN`), used by `publish_task`; never on Render, Vercel, in a kit or on a student machine.
 - Fallback without install: "Copy command" (`curl` with a 15-min signed URL), handy on RunPod.
 
 ## 9. Scoring and contest logic (`grader/scoring.py`, done)
@@ -208,7 +209,7 @@ contests(id, title, kind individual|team, start_at, end_at, freeze_at, finalized
 contest_tasks(contest_id, task_version_id, position)
 submissions(id, participant_id, task_version_id, contest_id?, sha256, artifact_key (R2), entry,
             status queued|running|scoring|done, verdict, counted bool, attempt int, received_at,
-            executor modal|lightning, claimed_by, heartbeat_at, needs_gpu bool,
+            executor modal|worker, claimed_by, heartbeat_at, needs_gpu bool,
             wall_s, rss_mb, gpu_mb, est_cost_usd,
             splits jsonb  -- {prevalidation|validation|test: {verdict, raw, hib, error}})
 selections(participant_id, contest_id, task_version_id, submission_id)   -- ≤2, enforced in API
@@ -260,7 +261,7 @@ Auth: Next.js `/api/token` mints an HS256 JWT (5 min, `sub`=email, `role`); the 
   - Mock caps per task: 8 GPU / 15 CPU submissions; `max_containers = 4`; practice GPU paused while a mock is running.
   - Practice quotas per user per week: 40 GPU-minutes, 20 CPU submissions.
   - **Rolling mock reserve:** practice is accepted on Modal only while `spent_this_month + mocks_left × $4 < $29`; past that, practice CPU jobs go to the backup worker and practice GPU jobs wait.
-  - **When the credit runs out:** the site stays up (Render); CPU grading continues on the Lightning backup; GPU grading waits for the reset, unless I start the worker in a GPU Studio (`--gpu`, spends Lightning credits) or raise the Modal budget by $5–10.
+  - **When the credit runs out:** the site stays up (Render); CPU grading continues on the self-hosted backup (when I start it); GPU grading waits for the reset, unless I raise the Modal budget by $5–10.
   - Mock tasks become next week's practice tasks (publishing paid once).
   - Over about 6 users, weekly mocks plus practice don't fit in $30 → mocks every 2 weeks, pay-as-you-go, a self-hosted CPU worker (Docker `--network none`), or sponsored credits.
 - GPU testing is **not** on my Modal (section 4).
@@ -269,14 +270,14 @@ Auth: Next.js `/api/token` mints an HS256 JWT (5 min, `sub`=email, `role`); the 
 ## 14. Security checklist
 - [ ] Labels Volume is never mounted in a sandbox; secrets are never passed to a sandbox.
 - [ ] `block_network=True` on every student sandbox.
-- [ ] Hidden data never on HF or in a kit; students' HF access is read-only on public repos.
+- [ ] Hidden data never on HF or in a kit; students download public repos anonymously; the HF token (Modal secret `icaic-hf`) is scoped to `icaic-upd` only.
 - [ ] Outputs only as JSON or `.npz` (`allow_pickle=False`), size-capped, re-validated outside.
 - [ ] Upload: zip-slip check, size cap, file-count cap, allowed extensions, entry file present.
 - [ ] Every API route checks the JWT or personal token and the role; contest routes check time windows server-side.
 - [ ] Personal tokens stored hashed, revocable.
 - [ ] Executor tokens (Modal, worker) only accepted on `/internal/*`; executors have no DB secret.
 - [ ] R2: public-facing objects only via short-lived signed URLs; hidden `inputs/` and `labels/` under separate keys; the worker container never gets R2 credentials or labels.
-- [ ] Backup worker: Docker `--network none`, non-root, read-only root FS, memory/CPU limits, only submission + inputs mounted. **No Docker in the Studio → no backup grading.**
+- [ ] Backup worker: Docker `--network none`, non-root, read-only root FS, memory/CPU limits, only submission + inputs mounted. The worker host runs nothing else sensitive; labels live only in its cache directory, outside the container.
 - [ ] Hidden test scores never returned before the policy allows (checked in the API, not the UI).
 - [ ] Allowlist enforced at sign-in **and** in the API.
 
@@ -289,7 +290,7 @@ Auth: Next.js `/api/token` mints an HS256 JWT (5 min, `sub`=email, `role`); the 
 - [ ] Notebook entry in `harness.py` (cells → module, magics skipped)
 - [ ] `local.py` + `test_verdicts.py` + `test_harness.py` (.py and .ipynb)
 - [ ] `tasks/README.md` (spec), `tabular-demo` with `make_data.py`, baseline, reference, `check.py`
-- [ ] `image.py` + generated `env/requirements-contest.txt`, `env/setup_lightning.sh`, `env/Dockerfile`
+- [ ] `image.py` + generated `env/requirements-contest.txt`, `env/Dockerfile`
 - *Exit:* `pytest` green; `python -m grader.local tasks/tabular-demo tasks/tabular-demo/reference.py` prints OK and a score per split.
 
 **M2, grader on Modal (weeks 2–3)**
@@ -321,25 +322,21 @@ Auth: Next.js `/api/token` mints an HS256 JWT (5 min, `sub`=email, `role`); the 
 - *Exit:* the coach publishes a new task alone, from package to live, in under an hour.
 
 **M7, backup grader (when the cap is hit, or before Phase 1 mocks)**
-- [ ] Verify in a Lightning Studio (all must pass, or no backup):
+- [ ] Verify on the worker machine (all must pass, or no backup):
   - A: `docker --version && docker run --rm hello-world`
   - B: `docker run --rm --network none alpine sh -c "wget -T 3 https://google.com"` **must fail**
-  - C: `nohup python -u long_task.py > out.log 2>&1 &`, close the browser, reconnect: still running, also when the work runs inside a Docker container
-  - D: a file in `~` survives sleep + restart
-  - E: the Render API can **start a sleeping Studio and run a command** with the Lightning SDK / API (time how long the wake takes)
-  - F: time to pull `icaic-contest:cpu` on a fresh wake
-- Already known (Lightning docs): Docker is installed; scripts keep running after the browser closes; activity resets the idle timer; free plan idle timeout is 10 min (longer / Always On is paid); Docker images are lost on sleep.
+  - C: the memory limit is enforced (`docker run --memory 1g` + a 2 GB allocation → killed → MLE)
 - [ ] `worker/worker.py`: claim (SKIP LOCKED) → heartbeat → R2 download/cache → Docker run → score on host → post result; exits after ~5 min with an empty queue
-- [ ] Wake-on-demand in the API (`dispatch.py` + `/internal/tick`): backup queue non-empty and Studio asleep → start it + run the worker
+- [ ] Backup-queue banner on `/admin/usage` and the dashboard (jobs waiting for the backup worker)
 - [ ] `env/Dockerfile` CPU variant → GHCR `icaic-contest:cpu`
-- [ ] Dispatcher cap + `spend_limit` → requeue; "graded on backup" label; GPU jobs wait unless `--gpu`
+- [ ] Dispatcher cap + `spend_limit` → requeue; "graded on backup" label; GPU jobs wait for the Modal reset
 - *Exit:* with Modal disabled, a CPU submission goes queued → backup → verdict, identical to the Modal verdict for the same solution.
 
 ## 16. Verification
 - `pytest grader/tests`: scoring (rulebook examples, ties, clamping, ranking); verdict classification; harness run locally on good, RE, PE, TLE and NaN solutions, as `.py` and as `.ipynb` (incl. magics skipped, traceback shows the cell).
 - **Adversarial (on Modal):** read labels path → not found; `urllib` → no network; `while True` → TLE; 40 GB allocation → MLE; `import tensorflow` → PE; wrong shape → PE; NaN → 0 points; forged `result.json` claiming Crash → counted RE; pickle payload → rejected; stdout spam → no effect; `os.environ` → no secrets.
 - **Publishing:** baseline normalizes to 0 and reference to 100 (clamped) on validation; hidden files absent from the HF repo and the kit.
-- **Local = graded = backup:** the same solution gives the same verdict in `check.py`, on Modal and on the Lightning worker.
+- **Local = graded = backup:** the same solution gives the same verdict in `check.py`, on Modal and on the self-hosted worker.
 - **Failover:** set the dispatcher cap to $0 → new jobs go to the worker; kill the worker mid-run → reaper requeues; the evil suite passes on the worker too (no network, no labels, no token).
 - **End to end:** 3 accounts (two individuals, one team), uploads (web + CLI), queued → verdict, mock with freeze and finals, leaderboard vs hand calculation, Modal dashboard vs `gpu_usage`.
 
@@ -347,10 +344,9 @@ Auth: Next.js `/api/token` mints an HS256 JWT (5 min, `sub`=email, `role`); the 
 - **Coach bandwidth:** tasks are the real bottleneck. Mitigation: the two demo tasks double as templates, `docs/coach.md`, and the publish check catches mistakes.
 - **Version drift:** contest package versions (torch 2.14, …) must exist on PyPI for Python 3.13; check when building `image.py`.
 - **Modal T4 availability** during mocks: GPU scheduling timeouts map to Crash and are retried; the fallback is to rerun after the contest.
-- **Budget overrun:** hard cap at $30; quotas; rolling mock reserve; the site and CPU grading survive via Render + the Lightning backup.
+- **Budget overrun:** hard cap at $30; quotas; rolling mock reserve; the site and CPU grading survive via Render + the self-hosted backup.
 - **Render free tier:** sleeps after 15 min (the keep-alive ping prevents it), 512 MB RAM (the API only checks, stores and dispatches). If the ping fails, the first request takes about a minute.
-- **Lightning backup:** Docker is installed (docs), but `--network none` and starting a Studio remotely are unverified (M7 tests B and E). Backup verdicts arrive a few minutes late (Studio wake + image pull). Hidden labels sit on my Lightning disk (my account only, outside the container).
+- **Self-hosted backup:** only works while I start it, so backup verdicts can wait hours. CPU only, and on a laptop the timing differs from Modal (the site labels these). Hidden labels sit on my machine (outside the container).
 - **Timing mismatch** for students testing on RunPod (RTX 2000 Ada is faster than a T4): task pages show both reference times; prevalidation is the real check.
-- **Lightning credits:** renewal unknown (trackers conflict); the plan doesn't depend on Lightning.
 - **Large public datasets:** served by HF, not my API; check HF repo size limits per task.
 - **Kaggle/Colab terms:** used only for each student's own development, never as a grading backend.
