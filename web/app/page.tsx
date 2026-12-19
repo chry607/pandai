@@ -1,10 +1,9 @@
 import { Newsreader } from "next/font/google";
-import Image from "next/image";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { auth } from "@/lib/auth/server";
-import oblation from "@/public/oblation.jpg";
+import { OblationPhoto } from "./oblation-photo";
 import { SignInForm } from "./sign-in-form";
 import "./welcome.css";
 
@@ -17,26 +16,7 @@ const newsreader = Newsreader({
 export default function Welcome() {
   return (
     <main className={`welcome ${newsreader.variable}`}>
-      <figure className="welcome-photo">
-        <Image
-          src={oblation}
-          alt="The Oblation statue at UP Diliman, arms outstretched, in silhouette against a dusk sky"
-          fill
-          preload
-          sizes="(max-width: 860px) 100vw, 42vw"
-        />
-        {/* CC BY-SA 4.0 requires this credit to stay visible. */}
-        <figcaption>
-          Photo:{" "}
-          <a href="https://commons.wikimedia.org/w/index.php?curid=192539172">
-            Kej Andrés
-          </a>
-          ,{" "}
-          <a href="https://creativecommons.org/licenses/by-sa/4.0/">
-            CC BY-SA 4.0
-          </a>
-        </figcaption>
-      </figure>
+      <OblationPhoto />
 
       <div className="welcome-body">
         <h1 className="welcome-title">
@@ -67,7 +47,12 @@ export default function Welcome() {
 // auth.getSession() reads cookies, so this part renders per request.
 async function SignedInRedirect() {
   await connection();
-  const { data: session } = await auth.getSession();
+  // This page is public, so proxy.ts does not refresh the session here. An expired cookie makes
+  // getSession try to rewrite it, which a page may not do: treat that visitor as signed out.
+  const session = await auth.getSession().then(
+    (r) => r.data,
+    () => null,
+  );
   if (session?.user) redirect("/account");
   return null;
 }

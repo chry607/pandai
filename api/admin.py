@@ -7,6 +7,10 @@
     python admin.py add-login 201900001 --name "Me" --role admin       # needs NEON_AUTH_BASE_URL too
     python admin.py new-token coach@up.edu.ph --name "coach laptop"   # prints the token once
     python admin.py revoke-tokens coach@up.edu.ph
+    python admin.py sync-usage                                         # Modal, Volumes, R2 → admin dashboard
+
+Admins also need Neon Auth's own admin role to manage users from the website; add-login --role admin
+gives it. For an older admin: neon neon-auth user set-role <auth user id> --roles admin --branch <branch>
 """
 import argparse
 import getpass
@@ -32,6 +36,7 @@ def main():
     p.add_argument("--role", default="student", choices=["student", "coach", "admin"])
     p = sub.add_parser("new-token"); p.add_argument("email"); p.add_argument("--name", required=True)
     p = sub.add_parser("revoke-tokens"); p.add_argument("email")
+    sub.add_parser("sync-usage", help="copy Modal spend, Volume and R2 sizes into the database")
     a = ap.parse_args()
 
     with connect() as conn:
@@ -59,6 +64,9 @@ def main():
                             on conflict (email) do update set name = excluded.name, role = excluded.role""",
                          (email, a.name, a.role, number))
             create_auth_user(email, a.name, password)  # if this fails, the users row rolls back
+            if a.role == "admin":
+                # Neon Auth's admin role lets this account create users from the website.
+                conn.execute("""update neon_auth."user" set role = 'admin' where email = %s""", (email,))
             print(f"{a.role} {number} can now sign in ({email})")
         elif a.cmd == "new-token":
             user = conn.execute("select id from users where email = lower(%s)", (a.email,)).fetchone()
@@ -73,6 +81,12 @@ def main():
                                 and user_id = (select id from users where email = lower(%s))""",
                              (a.email,)).rowcount
             print(f"revoked {n} token(s)")
+        elif a.cmd == "sync-usage":
+            import logging
+
+            import usage  # imports modal; only this command needs it
+            logging.basicConfig(level=logging.INFO, format="%(message)s")
+            usage.sync_all(conn)  # one log line per part; parts without credentials are skipped
 
 
 def student_number(raw):

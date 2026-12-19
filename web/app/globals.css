@@ -83,30 +83,33 @@
   --sidebar-ring: oklch(0.708 0 0);
 }
 
+/* PandAI dark theme: the welcome page's maroon-black and warm ink, square corners.
+   Colour goes on data (--chart-1, UP green lifted for the dark ground); controls stay ink and grey. */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --background: #0e0909;
+  --foreground: #f2eded;
+  --card: #181112;
+  --card-foreground: #f2eded;
+  --popover: #1d1516;
+  --popover-foreground: #f2eded;
+  --primary: #f2eded;
+  --primary-foreground: #130708;
+  --secondary: #251b1c;
+  --secondary-foreground: #f2eded;
+  --muted: #251b1c;
+  --muted-foreground: #b9adab;
+  --accent: #251b1c;
+  --accent-foreground: #f2eded;
+  --destructive: #ef6b7d;
+  --border: #2e2223;
+  --input: #4a3a3b;
+  --ring: #9c908e;
+  --radius: 0.125rem;
+  --chart-1: #47a87a;
+  --chart-2: #9c908e;
+  --chart-3: #6f6261;
+  --chart-4: #4a3a3b;
+  --chart-5: #2e2223;
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);

@@ -3,11 +3,18 @@ import { useActionState } from "react";
 import { signInWithStudentNumber } from "./sign-in-action";
 
 export function SignInForm() {
-  const [state, action, pending] = useActionState(signInWithStudentNumber, null);
+  const [state, action, pending] = useActionState(
+    signInWithStudentNumber,
+    null,
+  );
   const error = state?.error;
 
   return (
-    <form action={action} className="signin" aria-describedby={error ? "signin-error" : undefined}>
+    <form
+      action={action}
+      className="signin"
+      aria-describedby={error ? "signin-error" : undefined}
+    >
       <label className="field">
         <span>Student number</span>
         <input
@@ -25,7 +32,12 @@ export function SignInForm() {
       </label>
       <label className="field">
         <span>Password</span>
-        <input name="password" type="password" autoComplete="current-password" required />
+        <input
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          required
+        />
       </label>
       {error && (
         <p id="signin-error" role="alert" className="signin-error">

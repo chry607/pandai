@@ -1,14 +1,22 @@
 "use client";
-import { createRealtimeClient, type SealedLiveQuery } from "@neon/realtime/client";
+import {
+  createRealtimeClient,
+  type SealedLiveQuery,
+} from "@neon/realtime/client";
 import { RealtimeProvider, useLiveQuery } from "@neon/realtime-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import type { Profile } from "@/lib/realtime";
 
-export function LiveProfile(props: { userId: string; sealedQuery: SealedLiveQuery<Profile> }) {
+export function LiveProfile(props: {
+  userId: string;
+  sealedQuery: SealedLiveQuery<Profile>;
+}) {
   // One client per page load, created in the browser; the server-render copy never connects.
-  const [client] = useState(() => createRealtimeClient({ url: process.env.NEXT_PUBLIC_NEON_REALTIME_URL! }));
+  const [client] = useState(() =>
+    createRealtimeClient({ url: process.env.NEXT_PUBLIC_NEON_REALTIME_URL! }),
+  );
   return (
     <RealtimeProvider client={client}>
       <Profile {...props} />
@@ -16,23 +24,34 @@ export function LiveProfile(props: { userId: string; sealedQuery: SealedLiveQuer
   );
 }
 
-function Profile({ userId, sealedQuery }: { userId: string; sealedQuery: SealedLiveQuery<Profile> }) {
+function Profile({
+  userId,
+  sealedQuery,
+}: {
+  userId: string;
+  sealedQuery: SealedLiveQuery<Profile>;
+}) {
   const router = useRouter();
   const [query] = useState(sealedQuery);
   const refreshQuery = useCallback(async () => {
-    const res = await fetch("/api/live/profile", { method: "POST", body: JSON.stringify({ userId }) });
+    const res = await fetch("/api/live/profile", {
+      method: "POST",
+      body: JSON.stringify({ userId }),
+    });
     if (!res.ok) throw new Error(`Renewal failed: ${res.status}`);
     return (await res.json()) as SealedLiveQuery<Profile>;
   }, [userId]);
   const { data, status, error } = useLiveQuery(query, { refreshQuery });
 
-  if (status === "error") return <p role="alert">Live updates stopped: {error.message}</p>;
+  if (status === "error")
+    return <p role="alert">Live updates stopped: {error.message}</p>;
   if (data === undefined) return <p>Loading profile…</p>;
   const me = data[0];
   return (
     <div className="flex flex-col gap-3">
       <p>
-        Signed in as <strong data-testid="live-name">{me?.name}</strong> ({me?.email})
+        Signed in as <strong data-testid="live-name">{me?.name}</strong> (
+        {me?.email})
       </p>
       <form
         className="flex gap-2"
@@ -40,7 +59,12 @@ function Profile({ userId, sealedQuery }: { userId: string; sealedQuery: SealedL
           await authClient.updateUser({ name: String(f.get("name")) }); // the live query shows the new name
         }}
       >
-        <input name="name" required placeholder="New display name" className="rounded border p-2" />
+        <input
+          name="name"
+          required
+          placeholder="New display name"
+          className="rounded border p-2"
+        />
         <button className="rounded border px-4 py-2">Rename</button>
       </form>
       <button

@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono, Public_Sans } from "next/font/google";
+import { Suspense } from "react";
 import "./globals.css";
+import { TrackViews } from "./track-views";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// The text face for app screens (the welcome page sets its own Newsreader).
+const publicSans = Public_Sans({
+  variable: "--font-sans",
   subsets: ["latin"],
 });
 
@@ -25,11 +28,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`dark ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`dark ${publicSans.variable} ${geistMono.variable} h-full antialiased`}
       style={{ colorScheme: "dark" }}
     >
-      <body className={`min-h-full flex flex-col ${isProduction ? "" : "pb-8"}`}>
+      <body
+        className={`min-h-full flex flex-col ${isProduction ? "" : "pb-8"}`}
+      >
         {children}
+        <Suspense fallback={null}>
+          <TrackViews />
+        </Suspense>
         {!isProduction && (
           <footer className="fixed inset-x-0 bottom-0 z-50 flex h-8 items-center justify-center bg-amber-400 text-sm font-medium text-black">
             Development page
