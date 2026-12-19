@@ -3,6 +3,7 @@ import { Newsreader } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
 import { currentBranch, requireAdmin } from "@/lib/admin";
+import { PandaiLogo } from "../pandai-logo";
 import { AdminNav, SignOutButton } from "./nav";
 import "./admin.css";
 
@@ -24,7 +25,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
       <header className="admin-bar">
         <div className="admin-bar-inner">
           <Link href="/admin" className="admin-brand">
-            PandAI <span>admin</span>
+            <PandaiLogo className="admin-logo" />
           </Link>
           <AdminNav />
           <Suspense fallback={<span className="admin-who" />}>

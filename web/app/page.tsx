@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { auth } from "@/lib/auth/server";
 import { OblationPhoto } from "./oblation-photo";
+import { PandaiLogo } from "./pandai-logo";
 import { SignInForm } from "./sign-in-form";
 import "./welcome.css";
 
@@ -19,6 +20,7 @@ export default function Welcome() {
       <OblationPhoto />
 
       <div className="welcome-body">
+        <PandaiLogo className="welcome-logo" priority />
         <h1 className="welcome-title">
           <span className="welcome-line welcome-line-past">
             Singapore, 2026.
