@@ -7,3 +7,11 @@ __pycache__
 .agents
 .venv.git-backup/
 .git-backup/
+
+.env
+PLAN.md
+STAGES.md
+.impeccable
+
+*/hidden
+.gitignore
