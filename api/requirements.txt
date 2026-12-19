@@ -6,3 +6,6 @@ pydantic-settings
 python-dotenv
 httpx
 requests
+psycopg[binary]==3.3.10
+boto3==1.45.5
+modal==1.7.1

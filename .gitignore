@@ -16,3 +16,10 @@ STAGES.md
 */hidden
 .gitignore
 sample_problems
+# Task data is generated (tasks/generators/); hidden splits must never be committed
+tasks/*/data/
+# Generators hold the seeds that rebuild hidden splits; this repo is public
+tasks/generators/
+# pip install leftovers
+build/
+*.egg-info/
