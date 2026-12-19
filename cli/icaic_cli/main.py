@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-DEFAULT_API = os.environ.get("ICAIC_API")  # TODO: set to the Render URL before handing out the CLI
+DEFAULT_API = os.environ.get("ICAIC_API", "https://pandai-jdue.onrender.com")  # production API on Render
 CONFIG = Path(os.environ.get("ICAIC_CONFIG", Path.home() / ".config" / "icaic" / "config.json"))
 TEMPLATE = Path(__file__).resolve().parent / "template"
 

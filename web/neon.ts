@@ -3,8 +3,15 @@ import { defineConfig } from "@neon/config/v1";
 export default defineConfig({
   // Declare your Neon services here
   preview: {
-    // Browser origins allowed to open Realtime subscriptions. Add the Vercel domain before deploying.
-    realtime: { allowedOrigins: ["http://localhost:3000"] },
+    // Browser origins allowed to open Realtime subscriptions: exact origins, no wildcards.
+    // Previews work only on the dev branch's stable address, not on per-deploy URLs.
+    realtime: {
+      allowedOrigins: [
+        "http://localhost:3000",
+        "https://pandai-alpha.vercel.app", // production
+        "https://pandai-git-dev-reuters-projects.vercel.app", // latest preview of the dev branch
+      ],
+    },
   },
   auth: true,
   functions: {
