@@ -1,7 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { authClient } from "@/lib/auth/client";
+import { usePathname } from "next/navigation";
 
 const ITEMS = [
   { href: "/admin", label: "Overview" },
@@ -32,22 +31,5 @@ export function AdminNav() {
         );
       })}
     </nav>
-  );
-}
-
-export function SignOutButton() {
-  const router = useRouter();
-  return (
-    <button
-      type="button"
-      className="link-button"
-      onClick={async () => {
-        await authClient.signOut();
-        router.replace("/");
-        router.refresh();
-      }}
-    >
-      Sign out
-    </button>
   );
 }
