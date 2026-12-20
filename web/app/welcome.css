@@ -52,14 +52,6 @@
   justify-content: center;
   padding: clamp(40px, 8svh, 96px) var(--w-margin);
 }
-/* The lockup sits above the title, small: the title stays the biggest thing on the page. */
-.welcome-logo {
-  display: block;
-  align-self: flex-start; /* the column stretches its children; keep the logo's own width */
-  width: auto;
-  height: clamp(36px, 5.5svh, 52px);
-  margin: 0 0 clamp(28px, 6svh, 56px) -4px;
-}
 .welcome-title {
   margin: 0;
   font-weight: 300;

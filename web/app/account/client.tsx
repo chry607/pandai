@@ -11,6 +11,7 @@ import type { Profile } from "@/lib/realtime";
 
 export function LiveProfile(props: {
   userId: string;
+  initial: Profile;
   sealedQuery: SealedLiveQuery<Profile>;
 }) {
   // One client per page load, created in the browser; the server-render copy never connects.
@@ -26,9 +27,11 @@ export function LiveProfile(props: {
 
 function Profile({
   userId,
+  initial,
   sealedQuery,
 }: {
   userId: string;
+  initial: Profile;
   sealedQuery: SealedLiveQuery<Profile>;
 }) {
   const router = useRouter();
@@ -41,7 +44,13 @@ function Profile({
     if (!res.ok) throw new Error(`Renewal failed: ${res.status}`);
     return (await res.json()) as SealedLiveQuery<Profile>;
   }, [userId]);
-  const { data, status, error } = useLiveQuery(query, { refreshQuery });
+  // The server already knows the profile: show it at once, and let the live query only bring
+  // changes. A browser that cannot reach Realtime still sees the page instead of "Loading…".
+  const [initialData] = useState(() => [initial]);
+  const { data, status, error } = useLiveQuery(query, {
+    refreshQuery,
+    initialData,
+  });
 
   if (status === "error")
     return <p role="alert">Live updates stopped: {error.message}</p>;
