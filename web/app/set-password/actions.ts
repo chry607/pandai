@@ -52,5 +52,5 @@ export async function setOwnPassword(
     "update users set must_set_password = false where email = lower($1) returning role",
     [session.user.email],
   );
-  redirect(rows[0]?.role === "admin" ? "/admin" : "/account");
+  redirect(rows[0]?.role === "admin" ? "/admin" : "/");
 }

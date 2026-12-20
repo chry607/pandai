@@ -65,7 +65,7 @@ export async function signInWithStudentNumber(
   await record(studentNumber, true, null);
   // A password an admin set is one the admin knows: replace it before anything else.
   if (user.must_set_password) redirect("/set-password");
-  redirect(user.role === "admin" ? "/admin" : "/account");
+  redirect(user.role === "admin" ? "/admin" : "/");
 }
 
 async function failed(

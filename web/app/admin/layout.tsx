@@ -3,7 +3,8 @@ import { Newsreader } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
 import { currentBranch, requireAdmin } from "@/lib/admin";
-import { AdminNav, SignOutButton } from "./nav";
+import { SignOutButton } from "../sign-out-button";
+import { AdminNav } from "./nav";
 import "./admin.css";
 
 // The welcome page's face, used here for the wordmark and page titles; text is Public Sans.
@@ -50,7 +51,7 @@ async function Who() {
         {branch.name} database
       </span>
       <span>{admin.name ?? admin.studentNumber}</span>
-      <SignOutButton />
+      <SignOutButton className="link-button" />
     </span>
   );
 }
