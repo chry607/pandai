@@ -6,7 +6,6 @@ import { Suspense } from "react";
 import { auth } from "@/lib/auth/server";
 import { pool } from "@/lib/db";
 import { OblationPhoto } from "../oblation-photo";
-import { PandaiLogo } from "../pandai-logo";
 import { SetPasswordForm } from "./form";
 import "../welcome.css";
 
@@ -26,7 +25,6 @@ export default function SetPasswordPage() {
     <main className={`welcome ${newsreader.variable}`}>
       <OblationPhoto />
       <div className="welcome-body">
-        <PandaiLogo className="welcome-logo" priority />
         <h1 className="welcome-title">
           <span className="welcome-line">Choose your password.</span>
         </h1>

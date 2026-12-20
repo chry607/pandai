@@ -30,6 +30,11 @@ async function Account() {
   return (
     <LiveProfile
       userId={session.user.id}
+      initial={{
+        id: session.user.id,
+        name: session.user.name,
+        email: session.user.email,
+      }}
       sealedQuery={await realtime.seal({
         query: profileQuery(session.user.id),
       })}
