@@ -1,5 +1,5 @@
 # The `icaic` CLI (cli/) with the grader core it runs locally (grader/).
-#   pip install "icaic[contest] @ git+https://github.com/chry607/pandai"
+#   pip install "icaic[contest] @ https://github.com/chry607/pandai/archive/refs/heads/main.tar.gz"
 [build-system]
 requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
@@ -7,14 +7,15 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "icaic"
 version = "0.1.0"
-description = "ICAIC practice platform: write, test and publish tasks"
-requires-python = ">=3.11"
+description = "ICAIC practice platform: practise, submit, and write tasks"
+requires-python = ">=3.12"  # numpy 2.5 needs 3.12; the judge runs 3.13
 dependencies = ["numpy>=2", "pyyaml>=6", "pydantic>=2"]
 
 [project.optional-dependencies]
 # Must equal grader/image.py PINS (checked by grader/tests/test_cli.py): local grading uses
 # the same package versions as the judge.
-contest = ["numpy==2.5.5", "pandas==3.1.2", "scipy==1.18.1", "scikit-learn==1.10.0"]
+contest = ["numpy==2.5.5", "pandas==3.1.2", "scipy==1.18.1", "scikit-learn==1.10.0",
+           "torch==2.16.0", "torchvision==0.29.2"]
 
 [project.scripts]
 icaic = "icaic_cli.main:main"
@@ -25,3 +26,12 @@ package-dir = { "icaic_cli" = "cli/icaic_cli" }
 
 [tool.setuptools.package-data]
 icaic_cli = ["template/*", "template/*/*"]
+
+[tool.ruff]                       # `make test` runs it with uvx; nothing to install
+line-length = 120
+src = ["api", "cli", "dev", "."]
+extend-exclude = ["tasks/*/data"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "B", "BLE", "I"]
+ignore = ["B008", "E702"]         # FastAPI's Depends() and Query() are defaults on purpose; short a; b lines

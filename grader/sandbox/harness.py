@@ -3,25 +3,34 @@ sandbox, in grader.local and in a student's check.py, so local and graded behavi
 
     python -I harness.py --grader grader.py --entry solution.py|solution.ipynb \
         --public data/public --split validation=/path/inputs [--split ...] \
-        --out out/ --time-limit 900
+        --out out/ [--time-limit 900] [--delete-inputs]
 
 Writes out/result.json and out/outputs/<split>.{npz,json}. result.json is UNTRUSTED: the
 student's code runs in this process and could overwrite it, so the judge outside never
 lets it claim anything better than what the outputs themselves prove.
 
-Stdlib + numpy only.
+--delete-inputs is for practice on a student's machine, where the caller passes a temporary copy
+of the hidden inputs: the grader reads them, then the files are deleted, and only then does the
+student's code start.
+
+Stdlib + numpy only. Also runs on Windows (no time limit or memory figure there).
 """
 import argparse
 import importlib.util
 import json
 import os
-import resource
+import shutil
 import signal
 import sys
 import time
 import traceback
 import types
 from pathlib import Path
+
+try:
+    import resource
+except ImportError:  # Windows
+    resource = None
 
 START = time.monotonic()
 HERE = Path(__file__).resolve().parent
@@ -39,6 +48,13 @@ class PresentationError(Exception):
 
 def _alarm(signum, frame):
     raise TimeLimitExceeded()
+
+
+def set_alarm(seconds):
+    """Raise TimeLimitExceeded after this many seconds; 0 cancels. Windows has no such timer."""
+    if hasattr(signal, "setitimer"):
+        signal.signal(signal.SIGALRM, _alarm)
+        signal.setitimer(signal.ITIMER_REAL, seconds)
 
 
 def load_module(name, path):
@@ -84,8 +100,10 @@ def load_entry(path):
 
 
 def peak_rss_mb():
+    if resource is None:
+        return None
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return rss / 2**20 if sys.platform == "darwin" else rss / 2**10  # bytes on macOS, KiB on Linux
+    return round(rss / 2**20 if sys.platform == "darwin" else rss / 2**10, 1)  # bytes on macOS, KiB on Linux
 
 
 def is_missing_entry_point(exc, solution):
@@ -99,7 +117,9 @@ def main():
     ap.add_argument("--public", required=True)
     ap.add_argument("--split", action="append", default=[], help="name=inputs_dir")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--time-limit", type=float, required=True)
+    ap.add_argument("--time-limit", type=float, default=0, help="seconds; 0 = none")
+    ap.add_argument("--delete-inputs", action="store_true",
+                    help="delete every --split folder once the grader has read it")
     args = ap.parse_args()
 
     out = Path(args.out)
@@ -107,13 +127,16 @@ def main():
     splits = dict(s.split("=", 1) for s in args.split)
     result = {"status": "re", "error": None, "traceback": None, "skipped": []}
 
-    signal.signal(signal.SIGALRM, _alarm)
-    signal.setitimer(signal.ITIMER_REAL, max(0.01, args.time_limit - (time.monotonic() - START)))
+    if args.time_limit:
+        set_alarm(max(0.01, args.time_limit - (time.monotonic() - START)))
     os.environ.setdefault("MPLBACKEND", "Agg")
     stage = "grader"
     try:
         grader = load_module("task_grader", args.grader)
         inputs = grader.load_inputs({k: Path(v) for k, v in splits.items()}, Path(args.public))
+        if args.delete_inputs:
+            for folder in splits.values():
+                shutil.rmtree(folder, ignore_errors=True)  # the caller deletes what is left
 
         stage = "entry"
         try:
@@ -130,7 +153,7 @@ def main():
             if is_missing_entry_point(exc, solution):
                 raise PresentationError(f"missing entry point: {exc.name}") from exc
             raise
-        signal.setitimer(signal.ITIMER_REAL, 0)
+        set_alarm(0)
 
         stage = "validate"
         if not isinstance(outputs, dict) or set(outputs) != set(splits):
@@ -149,8 +172,8 @@ def main():
     except BaseException as exc:  # noqa: BLE001 - anything else the submission raised
         result.update(status="re", error=f"{type(exc).__name__}: {exc}", traceback=traceback.format_exc())
     finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-    result.update(stage=stage, wall_s=round(time.monotonic() - START, 3), peak_rss_mb=round(peak_rss_mb(), 1))
+        set_alarm(0)
+    result.update(stage=stage, wall_s=round(time.monotonic() - START, 3), peak_rss_mb=peak_rss_mb())
     (out / "result.json").write_text(json.dumps(result))
 
 

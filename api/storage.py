@@ -1,4 +1,10 @@
-"""Cloudflare R2 (S3 API). The browser/CLI never gets R2 keys, only presigned URLs."""
+"""Cloudflare R2 (S3 API). The browser/CLI never gets R2 keys, only presigned URLs.
+
+    submissions/<id>/<entry>        what a student submitted to a contest
+    predictions/<id>.zip            outputs of a practice run
+    inputs/<task>/<version>/*.zip   hidden inputs for practice, made on the first request
+    task-packages/<job>.zip         a coach's upload, deleted once Modal has taken it: it holds labels
+"""
 import os
 from functools import cache
 
@@ -19,16 +25,20 @@ def bucket() -> str:
     return os.environ["R2_BUCKET"]
 
 
-def presign_put(key: str, size: int, content_type: str, expires=3600) -> str:
-    """The upload must have exactly this Content-Length and Content-Type (both are signed)."""
-    return client().generate_presigned_url(
-        "put_object", Params={"Bucket": bucket(), "Key": key, "ContentLength": size,
-                              "ContentType": content_type}, ExpiresIn=expires)
+def presign_put(key: str, size: int | None, content_type: str, expires=3600) -> str:
+    """The upload must have exactly this Content-Type and Content-Length (both are signed).
+    size=None leaves the length open, for uploads by our own Modal functions."""
+    params = {"Bucket": bucket(), "Key": key, "ContentType": content_type}
+    if size is not None:
+        params["ContentLength"] = size
+    return client().generate_presigned_url("put_object", Params=params, ExpiresIn=expires)
 
 
-def presign_get(key: str, expires=3 * 3600) -> str:
-    return client().generate_presigned_url("get_object", Params={"Bucket": bucket(), "Key": key},
-                                           ExpiresIn=expires)
+def presign_get(key: str, expires=3 * 3600, filename: str | None = None) -> str:
+    params = {"Bucket": bucket(), "Key": key}
+    if filename:  # browsers save it under this name instead of the storage key
+        params["ResponseContentDisposition"] = f'attachment; filename="{filename}"'
+    return client().generate_presigned_url("get_object", Params=params, ExpiresIn=expires)
 
 
 def size_of(key: str) -> int | None:
@@ -36,3 +46,20 @@ def size_of(key: str) -> int | None:
         return client().head_object(Bucket=bucket(), Key=key)["ContentLength"]
     except client().exceptions.ClientError:
         return None
+
+
+def chunks(key: str, size=2**20):
+    """An object's bytes, a piece at a time. FileNotFoundError if there is none."""
+    try:
+        body = client().get_object(Bucket=bucket(), Key=key)["Body"]
+    except client().exceptions.ClientError:
+        raise FileNotFoundError(key) from None
+    return body.iter_chunks(size)
+
+
+def read(key: str) -> bytes:
+    return b"".join(chunks(key))
+
+
+def delete(key: str):
+    client().delete_object(Bucket=bucket(), Key=key)

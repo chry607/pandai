@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth/server";
 import { pool } from "@/lib/db";
+import { HOME } from "@/lib/home";
 
 export type SetPasswordState = { error: string } | null;
 
@@ -37,7 +38,7 @@ export async function setOwnPassword(
       console.warn("set password refused", error.status, error.code);
       return {
         error:
-          error.code === "INVALID_PASSWORD"
+          error.code === "invalid_credentials"
             ? "The password you were given is not right."
             : (error.message ?? "That password was refused. Try another."),
       };
@@ -52,5 +53,5 @@ export async function setOwnPassword(
     "update users set must_set_password = false where email = lower($1) returning role",
     [session.user.email],
   );
-  redirect(rows[0]?.role === "admin" ? "/admin" : "/");
+  redirect(HOME[rows[0]?.role] ?? "/");
 }

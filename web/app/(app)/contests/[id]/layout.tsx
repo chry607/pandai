@@ -1,0 +1,202 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { startReplay } from "@/app/(app)/actions";
+import { ActionButton } from "@/components/action-button";
+import { Clock, Sky } from "@/components/clock";
+import { Bones, Head, Page } from "@/components/page";
+import { PhaseWord, schedule, shape } from "@/components/phase";
+import { Refresh } from "@/components/refresh";
+import { Status } from "@/components/status";
+import { marks } from "@/components/submissions";
+import { Tabs } from "@/components/tabs";
+import { fmtLength, fmtStamp } from "@/lib/format";
+import {
+  canReplay,
+  clarifications,
+  type Contest,
+  contest,
+  contestProblems,
+  entry,
+  isFrozen,
+  phase,
+  type Replay,
+  replay,
+  submissions,
+} from "@/lib/play";
+import { requireUser } from "@/lib/user";
+
+type Props = LayoutProps<"/contests/[id]">;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Props["params"];
+}): Promise<Metadata> {
+  return { title: (await contest((await params).id))?.title ?? "Contest" };
+}
+
+/** The title, the clock and the sky stay while the tabs below change. */
+export default function ContestLayout({ children, params }: Props) {
+  return (
+    <Page>
+      <Suspense fallback={<Bones head />}>
+        <Top params={params} />
+      </Suspense>
+      {children}
+    </Page>
+  );
+}
+
+async function Top({ params }: { params: Props["params"] }) {
+  const me = await requireUser();
+  const c = await contest((await params).id);
+  if (!c) notFound();
+  const now = new Date();
+  const at = phase(c, now);
+  const [who, questions, problems, again] = await Promise.all([
+    entry(me, c),
+    clarifications(me, c.id),
+    at === "final" ? contestProblems(me, c) : [],
+    at === "final" ? replay(me, c) : undefined,
+  ]);
+  const started = at !== "upcoming";
+  // While my replay is on, the clock and the sky are its own.
+  const on = again && again.ends_at > now ? again : undefined;
+  const { start_at, end_at } = on
+    ? { start_at: on.started_at, end_at: on.ends_at }
+    : c;
+  const mine = await submissions(me, { contestId: on ? null : c.id });
+  const shown = on
+    ? mine.filter(
+        (s) =>
+          s.received_at >= start_at && problems.some((p) => p.id === s.task_id),
+      )
+    : mine;
+  // Setters count what still needs an answer; students what they can read.
+  const count = me.isSetter
+    ? questions.filter((q) => !q.answered_at).length
+    : questions.filter((q) => q.answered_at).length;
+
+  return (
+    <div className="contest-head">
+      <div className="contest-top">
+        <Head title={c.title} back={{ href: "/contests", label: "Contests" }}>
+          <span className="row" style={{ gap: "4px 16px" }}>
+            {on ? (
+              <Status tone="ok" busy>
+                Your replay is on
+              </Status>
+            ) : (
+              <PhaseWord c={c} />
+            )}
+            <span>{shape(c)}.</span>
+            <span>{schedule(c)}</span>
+            {me.isSetter && (
+              <Link href={`/setter/contests/${c.id}`} className="link">
+                Manage
+              </Link>
+            )}
+          </span>
+        </Head>
+        {(at === "upcoming" || at === "running" || on) && (
+          <div className="contest-clock">
+            <Clock
+              key={at}
+              to={(started ? end_at : start_at).toISOString()}
+              now={now.toISOString()}
+              label={
+                on
+                  ? "left in your replay"
+                  : started
+                    ? "left"
+                    : "until it starts"
+              }
+            />
+          </div>
+        )}
+      </div>
+      {started && (
+        <Sky
+          start={start_at.toISOString()}
+          end={end_at.toISOString()}
+          freeze={on ? null : c.freeze_at?.toISOString()}
+          now={now.toISOString()}
+          marks={marks(shown)}
+        />
+      )}
+      {(again || canReplay(c, problems)) && (
+        <ReplayNote c={c} again={again} on={on !== undefined}>
+          {canReplay(c, problems) && (
+            <ActionButton
+              action={startReplay.bind(null, c.id)}
+              label={again ? "Start over" : "Start a replay"}
+              busy="Starting…"
+              confirm={
+                on && "Start over? What you have sent so far stops counting."
+              }
+            />
+          )}
+        </ReplayNote>
+      )}
+      {who.disqualified && (
+        <p className="note" data-tone="bad">
+          {who.team ? "Your team was" : "You were"} disqualified from this
+          contest: {who.disqualified}
+        </p>
+      )}
+      {at === "running" && isFrozen(c, now) && !me.isSetter && (
+        <p className="note">
+          The leaderboard is frozen. Results from now on show on it only at the
+          end; your own scores stay up to date here.
+        </p>
+      )}
+      {at === "ended" && (
+        <p className="note">
+          The contest is over. The final ranking comes once the last submissions
+          are graded.
+          <Refresh every={10_000} />
+        </p>
+      )}
+      {(started || me.isSetter) && (
+        <Tabs
+          label={c.title}
+          items={[
+            { href: `/contests/${c.id}`, label: "Problems" },
+            { href: `/contests/${c.id}/leaderboard`, label: "Leaderboard" },
+            { href: `/contests/${c.id}/questions`, label: "Questions", count },
+          ]}
+        />
+      )}
+    </div>
+  );
+}
+
+/** A finished contest can be done over, on one's own clock. */
+function ReplayNote({
+  c,
+  again,
+  on,
+  children,
+}: {
+  c: Contest;
+  again?: Replay;
+  on: boolean;
+  children: React.ReactNode;
+}) {
+  const length = fmtLength(c.end_at.getTime() - c.start_at.getTime());
+  return (
+    <div className="note note-action">
+      <p>
+        {on
+          ? "Practise the problems as usual. The runs you send before the clock stops are ranked on the leaderboard, where only you see them."
+          : again
+            ? `Your replay ended ${fmtStamp(again.ends_at)}. The leaderboard shows where it would have ranked.`
+            : `Do it over on your own clock: the practice runs you send within ${length} are ranked among the final standings. Only you see that.`}
+      </p>
+      {children}
+      {on && <Refresh />}
+    </div>
+  );
+}

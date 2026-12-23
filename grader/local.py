@@ -2,8 +2,9 @@
 
     python -m grader.local tasks/<task-id> path/to/solution.py
 
-For authoring and tests. It runs the harness in a separate process with a time limit, but it
-is NOT a sandbox: no network block, no memory limit. Verdicts and scores match Modal's.
+For authoring, tests and practice (`icaic evaluate` uses run_harness). It runs the harness in a
+separate process, but it is NOT a sandbox: no network block, no memory limit. Verdicts and scores
+match Modal's.
 """
 import argparse
 import shutil
@@ -17,10 +18,29 @@ from grader import taskpkg, verdicts
 HARNESS = Path(__file__).resolve().parent / "sandbox" / "harness.py"
 
 
+def run_harness(grader, entry, public, splits: dict[str, Path], out, *, time_limit=0,
+                delete_inputs=False, show_output=False) -> verdicts.RunInfo:
+    """One run of an entry file on these splits. delete_inputs removes the split folders before
+    the solution starts: pass copies."""
+    entry = Path(entry).resolve()
+    cmd = [sys.executable, "-I", str(HARNESS), "--grader", str(grader), "--entry", str(entry),
+           "--public", str(public), "--out", str(out), "--time-limit", str(time_limit)]
+    cmd += [f"--split={name}={folder}" for name, folder in splits.items()]
+    if delete_inputs:
+        cmd.append("--delete-inputs")
+    info = verdicts.RunInfo(out_dir=Path(out))
+    try:
+        proc = subprocess.run(cmd, cwd=entry.parent, capture_output=not show_output, text=True,
+                              timeout=time_limit + 30 if time_limit else None)
+        info.exit_code, info.stderr_tail = proc.returncode, (proc.stderr or "")[-2000:]
+    except subprocess.TimeoutExpired:
+        info.timed_out = True
+    return info
+
+
 def run(task_dir, solution, *, time_limit=None, splits=taskpkg.SPLITS) -> verdicts.Judgement:
     task_dir, solution = Path(task_dir).resolve(), Path(solution).resolve()
     spec = taskpkg.load_spec(task_dir)
-    limit = time_limit or spec.time_limit_s
     private = task_dir / "data" / "private"
     with tempfile.TemporaryDirectory(prefix="icaic-") as tmp:
         tmp = Path(tmp)
@@ -30,17 +50,13 @@ def run(task_dir, solution, *, time_limit=None, splits=taskpkg.SPLITS) -> verdic
         else:
             sub.mkdir()
             shutil.copy(solution, sub / spec.entry)  # baseline.py / reference.py run as the entry
-        out = tmp / "out"
-        cmd = [sys.executable, "-I", str(HARNESS), "--grader", str(task_dir / "grader.py"),
-               "--entry", str(sub / spec.entry), "--public", str(task_dir / "data" / "public"),
-               "--out", str(out), "--time-limit", str(limit)]
-        cmd += [f"--split={s}={private / s / 'inputs'}" for s in splits]
-        info = verdicts.RunInfo(out_dir=out)
-        try:
-            proc = subprocess.run(cmd, cwd=sub, capture_output=True, text=True, timeout=limit + 30)
-            info.exit_code, info.stderr_tail = proc.returncode, proc.stderr[-2000:]
-        except subprocess.TimeoutExpired:
-            info.timed_out = True
+        # Copies, deleted once load_inputs returns, as in practice: a grader that reads its hidden
+        # files later than that must fail here, before the task is published.
+        inputs = {s: tmp / "inputs" / s for s in splits}
+        for s, folder in inputs.items():
+            shutil.copytree(private / s / "inputs", folder)
+        info = run_harness(task_dir / "grader.py", sub / spec.entry, task_dir / "data" / "public", inputs,
+                           tmp / "out", time_limit=time_limit or spec.time_limit_s, delete_inputs=True)
         return verdicts.judge(info, task_dir / "grader.py", {s: private / s / "labels" for s in splits})
 
 

@@ -1,0 +1,306 @@
+/* ── Moving between pages ───────────────────────────────────────────────────────
+   React's <ViewTransition> (components/page.tsx) names what enters and leaves; the browser plays
+   it on snapshots. Without support for it, pages simply change. */
+::view-transition {
+  pointer-events: none; /* clicks reach the page underneath while it plays */
+}
+::view-transition-old(root) {
+  display: none;
+}
+::view-transition-new(root) {
+  animation: none;
+}
+/* Fixed reference points: the menu does not move with the pages. */
+::view-transition-group(side),
+::view-transition-group(top) {
+  z-index: 10;
+  animation: none;
+}
+::view-transition-old(side),
+::view-transition-old(top) {
+  display: none;
+}
+::view-transition-new(side),
+::view-transition-new(top) {
+  animation: none;
+}
+/* Signing in or out: it comes and goes with the page. */
+::view-transition-old(side):only-child,
+::view-transition-old(top):only-child {
+  display: block;
+  animation: fade-out 90ms ease-out both;
+}
+::view-transition-new(side):only-child,
+::view-transition-new(top):only-child {
+  animation: fade-in 220ms var(--ease-out) 50ms both;
+}
+/* The sun travels to where you are now. */
+::view-transition-group(sun),
+::view-transition-group(tab-sun) {
+  z-index: 11;
+  animation-duration: 420ms;
+  animation-timing-function: var(--ease-in-out);
+}
+::view-transition-old(sun),
+::view-transition-old(tab-sun) {
+  display: none;
+}
+::view-transition-new(sun),
+::view-transition-new(tab-sun) {
+  animation: none;
+  width: 100%;
+  height: 100%;
+}
+::view-transition-group(.title) {
+  animation-duration: 360ms;
+  animation-timing-function: var(--ease-in-out);
+}
+
+::view-transition-old(.swap) {
+  animation: fade-out 90ms ease-out both;
+}
+::view-transition-new(.swap) {
+  animation:
+    fade-in 220ms var(--ease-out) 50ms both,
+    from-below 320ms var(--ease-out) 50ms both;
+}
+::view-transition-old(.forward) {
+  animation:
+    fade-out 110ms ease-out both,
+    to-left 220ms var(--ease-out) both;
+}
+::view-transition-new(.forward) {
+  animation:
+    fade-in 240ms var(--ease-out) 60ms both,
+    from-right 380ms var(--ease-out) 60ms both;
+}
+::view-transition-old(.back) {
+  animation:
+    fade-out 110ms ease-out both,
+    to-right 220ms var(--ease-out) both;
+}
+::view-transition-new(.back) {
+  animation:
+    fade-in 240ms var(--ease-out) 60ms both,
+    from-left 380ms var(--ease-out) 60ms both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes from-below {
+  from {
+    transform: translateY(10px);
+  }
+}
+@keyframes from-right {
+  from {
+    transform: translateX(36px);
+  }
+}
+@keyframes from-left {
+  from {
+    transform: translateX(-36px);
+  }
+}
+@keyframes to-left {
+  to {
+    transform: translateX(-28px);
+  }
+}
+@keyframes to-right {
+  to {
+    transform: translateX(28px);
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* ── Data arriving ──────────────────────────────────────────────────────────────
+   Played by CSS when the element appears, so nothing waits for a script. */
+.sky-slabs.lit {
+  animation: sky-fill 900ms var(--ease-in-out);
+  transition: clip-path 1s linear;
+}
+.sky .run {
+  animation: run-in 900ms var(--ease-in-out);
+  transition: transform 1s linear;
+}
+.track .run {
+  animation: run-in 700ms var(--ease-in-out);
+  transition: transform 700ms var(--ease-in-out);
+}
+.track-fill,
+.meter-track i,
+.bars i {
+  animation: fill-in 700ms var(--ease-in-out);
+  transition: transform 700ms var(--ease-in-out);
+}
+.chart-days i {
+  animation: rise 600ms var(--ease-in-out);
+}
+.chart-line {
+  animation: draw 900ms var(--ease-in-out);
+}
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+/* Wider than the drawing on both sides, so a thick line's ends are never cut. */
+@keyframes draw {
+  from {
+    clip-path: inset(-8px 100% -8px -8px);
+  }
+  to {
+    clip-path: inset(-8px);
+  }
+}
+@keyframes sky-fill {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+@keyframes run-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes fill-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+/* The judge's stages come in one after the other, each gap a little shorter. */
+.stages > * {
+  animation:
+    fade-in 260ms ease-out backwards,
+    from-below 360ms var(--ease-out) backwards;
+}
+.stages > :nth-child(2) {
+  animation-delay: 90ms;
+}
+.stages > :nth-child(3) {
+  animation-delay: 160ms;
+}
+.arrive {
+  animation:
+    fade-in 200ms ease-out backwards,
+    from-below 260ms var(--ease-out) backwards;
+}
+
+/* ── Small parts (components/motion.tsx) ────────────────────────────────────── */
+.relabel {
+  display: inline-grid;
+  overflow: hidden;
+  justify-items: center;
+}
+.relabel > * {
+  grid-area: 1 / 1;
+}
+.relabel-size {
+  visibility: hidden;
+}
+.tick {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: square;
+  stroke-width: 2;
+}
+.confetti {
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  left: 24px;
+  pointer-events: none;
+}
+.confetti span {
+  position: absolute;
+  opacity: 0;
+}
+
+/* The menu sheet slides in from its edge; closing is quicker. */
+.sheet {
+  transform: translateX(100%);
+  transition:
+    transform 220ms var(--ease-out),
+    overlay 220ms allow-discrete,
+    display 220ms allow-discrete;
+}
+.sheet::backdrop {
+  opacity: 0;
+  transition:
+    opacity 220ms ease,
+    overlay 220ms allow-discrete,
+    display 220ms allow-discrete;
+}
+.sheet[open] {
+  transform: none;
+  transition-duration: 340ms;
+}
+.sheet[open]::backdrop {
+  opacity: 1;
+}
+@starting-style {
+  .sheet[open] {
+    transform: translateX(100%);
+  }
+  .sheet[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* Less motion: fades stay, travel goes. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+  }
+  ::view-transition-new(.swap),
+  ::view-transition-new(.forward),
+  ::view-transition-new(.back) {
+    animation: fade-in 160ms ease-out both !important;
+  }
+  .sky-slabs.lit,
+  .sky .run,
+  .track .run,
+  .track-fill,
+  .meter-track i,
+  .bars i,
+  .chart-days i,
+  .chart-line,
+  .stages > *,
+  .arrive {
+    animation: fade-in 160ms ease-out;
+    transition: none;
+  }
+  .status[data-busy]::before,
+  .bones i {
+    animation: none;
+  }
+  .button,
+  .copy,
+  .copy svg {
+    transition: none;
+  }
+  .sheet,
+  .sheet[open] {
+    transform: none;
+    transition: none;
+  }
+}

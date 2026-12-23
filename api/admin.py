@@ -8,6 +8,7 @@
     python admin.py new-token coach@up.edu.ph --name "coach laptop"   # prints the token once
     python admin.py revoke-tokens coach@up.edu.ph
     python admin.py sync-usage                                         # Modal, Volumes, R2 → admin dashboard
+    python admin.py r2-cors https://site.example http://localhost:3000 # browsers may upload task zips to R2
 
 Admins also need Neon Auth's own admin role to manage users from the website; add-login --role admin
 gives it. For an older admin: neon neon-auth user set-role <auth user id> --roles admin --branch <branch>
@@ -37,8 +38,12 @@ def main():
     p = sub.add_parser("new-token"); p.add_argument("email"); p.add_argument("--name", required=True)
     p = sub.add_parser("revoke-tokens"); p.add_argument("email")
     sub.add_parser("sync-usage", help="copy Modal spend, Volume and R2 sizes into the database")
+    p = sub.add_parser("r2-cors", help="let these website origins PUT task zips to R2 (replaces the bucket's CORS rules)")
+    p.add_argument("origins", nargs="+")
     a = ap.parse_args()
 
+    if a.cmd == "r2-cors":
+        return r2_cors(a.origins)
     with connect() as conn:
         if a.cmd == "migrate":
             conn.execute((Path(__file__).parent / "schema.sql").read_text())
@@ -89,6 +94,23 @@ def main():
             usage.sync_all(conn)  # one log line per part; parts without credentials are skipped
 
 
+def r2_cors(origins):
+    """The website's upload page PUTs the zip to a presigned R2 URL from the browser."""
+    import storage  # needs R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
+    for o in origins:
+        if not o.startswith(("https://", "http://localhost")) or o.endswith("/"):
+            raise SystemExit(f"origin must be https://host (or http://localhost:port), no trailing slash: {o!r}")
+    s3, bucket = storage.client(), storage.bucket()
+    try:
+        print("before:", s3.get_bucket_cors(Bucket=bucket)["CORSRules"])
+    except s3.exceptions.ClientError:
+        print("before: no CORS rules")
+    s3.put_bucket_cors(Bucket=bucket, CORSConfiguration={"CORSRules": [{
+        "AllowedOrigins": origins, "AllowedMethods": ["PUT"], "AllowedHeaders": ["content-type"],
+        "MaxAgeSeconds": 3600}]})
+    print(f"{bucket}: browsers on {', '.join(origins)} may now upload")
+
+
 def student_number(raw):
     """Exactly 9 digits, nothing else: 202401096, not 2024-01096."""
     number = raw.strip()
@@ -106,13 +128,16 @@ def create_auth_user(email, name, password):
     req = urllib.request.Request(
         base.rstrip("/") + "/sign-up/email",
         data=json.dumps({"email": email, "name": name, "password": password}).encode(),
-        # Neon Auth checks Origin against trusted domains; localhost is allowed by default.
+        # Neon Auth checks Origin against its trusted domains; localhost is one unless switched off.
         headers={"Content-Type": "application/json", "Origin": "http://localhost:3000"},
     )
     try:
         urllib.request.urlopen(req, timeout=30).close()
     except urllib.error.HTTPError as e:
-        raise SystemExit(f"Neon Auth refused the account ({e.code}): {e.read().decode(errors='replace')[:300]}")
+        said = e.read().decode(errors="replace")[:300]
+        hint = "\nThis branch does not trust localhost: allow it in Neon's Auth settings while you run this, " \
+               "or add the person on the website" if "origin" in said.lower() else ""
+        raise SystemExit(f"Neon Auth refused the account ({e.code}): {said}{hint}") from None
 
 
 if __name__ == "__main__":

@@ -1,0 +1,39 @@
+# The API on Render's free plan (render.com/docs/blueprint-spec). It takes effect only if you make a
+# Blueprint from it (Render › New › Blueprint); services made by hand keep their own settings.
+#
+# No keep-alive: a free service sleeps after 15 minutes without visitors, and the website wakes it.
+# All free services of a workspace share 750 hours a month, and one kept awake would use them up.
+services:
+  - type: web
+    name: pandai
+    runtime: python
+    plan: free
+    branch: main
+    rootDir: api
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.14
+      - key: MODAL_BUDGET_GUARD
+        value: "29"
+      # Render asks for these when the Blueprint is made (.env.example says what they are).
+      - key: DATABASE_URL
+        sync: false
+      - key: NEON_AUTH_JWKS_URL
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: MODAL_TOKEN_ID
+        sync: false
+      - key: MODAL_TOKEN_SECRET
+        sync: false

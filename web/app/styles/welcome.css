@@ -1,0 +1,175 @@
+/* The welcome and set-password screens. */
+.welcome {
+  display: grid;
+  min-height: calc(100svh - var(--bar));
+  flex: 1;
+  grid-template-columns: 44vw minmax(0, 1fr);
+}
+.welcome-photo {
+  position: relative;
+  overflow: hidden;
+  background: #1d1319;
+}
+.welcome-photo img {
+  object-fit: cover;
+  object-position: 50% 52%;
+  animation: settle 1800ms var(--ease-out) both;
+}
+.welcome-photo figcaption {
+  position: absolute;
+  right: var(--gutter);
+  bottom: 16px;
+  font-size: 0.8125rem;
+}
+.welcome-body {
+  display: grid;
+  align-content: center;
+  gap: clamp(28px, 5svh, 52px);
+  padding: 40px clamp(20px, 5vw, 88px);
+}
+
+.cities {
+  font-family: var(--font-title);
+  font-size: clamp(2.5rem, min(6.3vw, 11svh), 7rem);
+  font-weight: 300;
+  letter-spacing: -0.045em;
+  line-height: 0.96;
+}
+.city {
+  position: relative;
+  display: block;
+  width: fit-content;
+  white-space: nowrap;
+}
+.city.past {
+  color: #937079;
+  animation: dim 1100ms ease 500ms backwards;
+}
+.city.next {
+  animation: brighten 1000ms ease 1000ms backwards;
+}
+/* The full stop is the sun: it sets behind the first line and rises on the second. The box ends at
+   the baseline, so the disc goes down behind a horizon. */
+.horizon {
+  position: absolute;
+  right: -0.03em;
+  bottom: 0.215em;
+  overflow: hidden;
+  width: 0.19em;
+  height: 0.19em;
+}
+.horizon i {
+  display: block;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--sun);
+}
+.city.past .horizon i {
+  transform: translateY(105%);
+  animation: sun-set 900ms var(--ease-in-out) 450ms backwards;
+}
+.city.next .horizon i {
+  animation: sun-rise 1000ms var(--ease-out) 1150ms backwards;
+}
+.city.next .stop {
+  visibility: hidden;
+}
+
+.welcome-lede {
+  max-width: 34ch;
+  margin-top: 22px;
+  color: var(--muted);
+  font-size: 1.0625rem;
+}
+.welcome-title {
+  max-width: 14ch;
+  font-family: var(--font-title);
+  font-size: clamp(2.25rem, min(5vw, 9svh), 4.75rem);
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  line-height: 0.98;
+}
+.welcome-form {
+  display: grid;
+  width: 100%;
+  max-width: 25rem;
+  gap: 16px;
+}
+.welcome-form .input {
+  min-height: 46px;
+  font-size: 1rem;
+}
+.welcome-form .button {
+  width: 100%;
+  min-height: 48px;
+}
+/* Already signed in: the panel takes the form's place. */
+.entry:has(> section) > form {
+  display: none;
+}
+.welcome-form h2 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+@keyframes settle {
+  from {
+    transform: scale(1.05);
+  }
+}
+@keyframes dim {
+  from {
+    color: var(--ink);
+  }
+}
+@keyframes brighten {
+  from {
+    color: #937079;
+  }
+}
+@keyframes sun-set {
+  from {
+    transform: translateY(0);
+  }
+}
+@keyframes sun-rise {
+  from {
+    transform: translateY(105%);
+  }
+}
+
+[data-inside] :is(.welcome-photo img, .city, .horizon i) {
+  animation: none !important;
+}
+
+@media (max-width: 860px) {
+  .welcome {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 30svh auto;
+  }
+  .welcome-photo img {
+    object-position: 50% 50%;
+  }
+  .welcome-photo figcaption {
+    right: 20px;
+    bottom: 10px;
+  }
+  .welcome-body {
+    align-content: start;
+    gap: 26px;
+    padding: 24px 20px 40px;
+  }
+  .cities {
+    font-size: clamp(2.25rem, 11.4vw, 5rem);
+  }
+  .welcome-form {
+    max-width: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-photo img,
+  .city,
+  .horizon i {
+    animation: none !important;
+  }
+}

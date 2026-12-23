@@ -3,7 +3,7 @@
     python check.py                   # grades solution.py (or solution.ipynb)
     python check.py my_other_try.py
 
-Needs no internet and no account. Real T4 timing comes from prevalidation after you submit.
+Needs no internet and no account. For a score on the hidden validation split, run `icaic evaluate`.
 """
 import json
 import math
@@ -56,7 +56,8 @@ def main():
         verdict = {"ok": "OK", "pe": "PE", "tle": "TLE"}.get(result.get("status"), "RE")
         for line in result.get("skipped", []):
             print(f"skipped notebook magic: {line}")
-        print(f"time: {result.get('wall_s')}s of {limit}s   peak memory: {result.get('peak_rss_mb')} MB")
+        peak = f"   peak memory: {result['peak_rss_mb']} MB" if result.get("peak_rss_mb") else ""
+        print(f"time: {result.get('wall_s')}s of {limit}s{peak}")
         if verdict == "OK":
             sys.path.insert(0, str(ICAIC))
             import grader  # the task's grader.py

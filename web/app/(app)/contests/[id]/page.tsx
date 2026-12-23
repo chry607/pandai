@@ -1,0 +1,184 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ViewTransition } from "react";
+import { Finals } from "@/components/finals";
+import { Facts, Section } from "@/components/page";
+import { ProblemBody } from "@/components/problem";
+import { ProblemPicker } from "@/components/running";
+import { SubmissionList, when } from "@/components/submissions";
+import { SubmitForm } from "@/components/submit-form";
+import { Tab } from "@/components/tab";
+import { fmtScore, fmtStamp, fmtTime } from "@/lib/format";
+import {
+  type Contest,
+  contest,
+  contestProblems,
+  type Entry,
+  entry,
+  phase,
+  submissions,
+} from "@/lib/play";
+import { requireUser } from "@/lib/user";
+
+type Props = PageProps<"/contests/[id]">;
+
+export default function ContestPage(props: Props) {
+  return (
+    <Tab>
+      <Arena {...props} />
+    </Tab>
+  );
+}
+
+async function Arena({ params, searchParams }: Props) {
+  const me = await requireUser();
+  const c = await contest((await params).id);
+  if (!c) notFound();
+  const at = phase(c);
+  const who = await entry(me, c);
+  if (at === "upcoming" && !me.isSetter) return <Before c={c} who={who} />;
+
+  const problems = await contestProblems(me, c);
+  const sp = await searchParams;
+  const p = problems.find((x) => x.id === sp.p) ?? problems[0];
+  if (!p)
+    return (
+      <p className="empty">
+        <strong>This contest has no problems yet.</strong>
+        They show here once a problem setter adds them.
+      </p>
+    );
+  const mine = await submissions(me, { taskId: p.id, contestId: c.id });
+  const canSubmit =
+    at === "running" && who.who !== null && who.disqualified === null;
+  return (
+    <>
+      {at === "upcoming" && (
+        <p className="note">
+          Students can’t see this yet. The problems open at{" "}
+          {fmtStamp(c.start_at)}.
+        </p>
+      )}
+      <ProblemPicker
+        c={c}
+        problems={problems}
+        running={at === "running"}
+        current={p.id}
+      />
+      <ViewTransition key={p.id} enter="swap" exit="swap" default="none">
+        <div>
+          <ProblemBody p={p} title={`${p.letter}. ${p.title}`}>
+            {canSubmit && (
+              <Section title={`Submit to ${p.letter}`} panel>
+                <SubmitForm
+                  taskId={p.id}
+                  contestId={c.id}
+                  entry={p.spec.entry}
+                  sizeLimitMb={p.spec.size_limit_mb}
+                  left={Math.max(0, p.cap - p.used)}
+                />
+              </Section>
+            )}
+            {at === "running" && who.who === null && (
+              <p className="note">
+                This is a team contest and you are not on a team in it. You can
+                read the problems.
+              </p>
+            )}
+            <Section
+              title={who.team ? `${who.team}’s submissions` : "My submissions"}
+            >
+              {canSubmit ? (
+                <Finals
+                  contestId={c.id}
+                  taskId={p.id}
+                  rows={mine.map((s) => ({
+                    id: s.id,
+                    status: s.status,
+                    verdict: s.verdict,
+                    counted: s.counted,
+                    selected: s.selected,
+                    at: when(s),
+                    score: fmtScore(s.splits.validation?.raw),
+                    by: who.team ? s.who : null,
+                  }))}
+                />
+              ) : (
+                <SubmissionList rows={mine} empty="None for this problem." />
+              )}
+            </Section>
+            <p className="row">
+              <a
+                href={`/problems/${p.id}/kit?contest=${c.id}`}
+                className="button"
+              >
+                Download the kit
+              </a>
+              {at === "final" && p.state === "open" && (
+                <Link
+                  href={`/problems/${p.id}`}
+                  className="button"
+                  transitionTypes={["forward"]}
+                >
+                  Practise it
+                </Link>
+              )}
+            </p>
+          </ProblemBody>
+        </div>
+      </ViewTransition>
+    </>
+  );
+}
+
+/** Before the start: what to know, and who is on my team. */
+function Before({ c, who }: { c: Contest; who: Entry }) {
+  return (
+    <div className="split">
+      <Section title="What to expect">
+        <div className="stack" style={{ gap: 14 }}>
+          {c.description && (
+            <p className="lede" style={{ whiteSpace: "pre-wrap" }}>
+              {c.description}
+            </p>
+          )}
+          <p className="lede">
+            The problems open here when the clock reaches zero. The judge runs
+            each file you send and shows its validation score right away. Before
+            the end, pick up to two submissions per problem as your finals: only
+            those are scored on the hidden test data.
+          </p>
+        </div>
+      </Section>
+      <aside className="stack">
+        {c.kind === "team" && (
+          <Section title={who.team ?? "Your team"} panel>
+            {who.team ? (
+              <ul className="stack" style={{ gap: 6 }}>
+                {who.members.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted small">
+                You are not on a team in this contest yet. Tell a problem setter
+                before it starts: teams are fixed then.
+              </p>
+            )}
+          </Section>
+        )}
+        <Section title="Rules">
+          <Facts
+            items={[
+              ["Starts", fmtTime(c.start_at)],
+              ["Ends", fmtTime(c.end_at)],
+              ["Leaderboard freeze", c.freeze_at && fmtTime(c.freeze_at)],
+              ["Submissions, CPU problem", c.cap_cpu],
+              ["Submissions, GPU problem", c.cap_gpu],
+            ]}
+          />
+        </Section>
+      </aside>
+    </div>
+  );
+}

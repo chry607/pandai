@@ -7,6 +7,7 @@ validate() again and score to a finite number here.
 import importlib.util
 import json
 import math
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -89,11 +90,29 @@ def judge(run: RunInfo, grader_path, labels: dict[str, Path]) -> Judgement:
         elif j.error is None and run.stderr_tail:
             j.error = run.stderr_tail
         return j
+    return score_outputs(j, grader_path, Path(run.out_dir) / "outputs", labels)
+
+
+def score_outputs(j: Judgement, grader_path, outputs_dir, labels: dict[str, Path]) -> Judgement:
+    """Fill in every split's score. The same step ends a judged run and a practice upload."""
     grader = load_grader(grader_path)
-    outputs_dir = Path(run.out_dir) / "outputs"
     j.splits = {s: judge_split(grader, outputs_dir, s, d) for s, d in labels.items()}
     bad = [s for s, r in j.splits.items() if r["verdict"] != OK]
     if bad:
         j.verdict = PE
         j.error = "; ".join(f"{s}: {j.splits[s]['error']}" for s in bad)
     return j
+
+
+def judge_upload(zip_path, grader_path, labels: dict[str, Path]) -> Judgement:
+    """A practice upload: a zip of outputs the student's own machine produced. Every split in
+    labels must be there, except test: inputs downloaded while test scores were still hidden
+    don't include it. Anything else in the zip is ignored."""
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            outputs_io.unpack(zip_path, list(labels), tmp)
+        except Exception as exc:  # noqa: BLE001 - not a zip, too large, encrypted, ...
+            return Judgement(PE, error=f"could not read the uploaded outputs: {exc}")
+        if outputs_io.find("test", tmp) is None:
+            labels = {s: d for s, d in labels.items() if s != "test"}
+        return score_outputs(Judgement(OK), grader_path, tmp, labels)

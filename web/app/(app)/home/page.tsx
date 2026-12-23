@@ -1,0 +1,140 @@
+import type { Metadata } from "next";
+import { connection } from "next/server";
+import Link from "next/link";
+import { Suspense } from "react";
+import { Clock } from "@/components/clock";
+import { Bones, Head, Page, Section, Waiting } from "@/components/page";
+import { schedule, shape } from "@/components/phase";
+import { PracticeTable } from "@/components/practice-table";
+import { RunningContest } from "@/components/running";
+import { SubmissionsTable } from "@/components/submissions";
+import { fmtDate } from "@/lib/format";
+import {
+  type Contest,
+  entry,
+  liveContest,
+  phase,
+  problems,
+  submissions,
+} from "@/lib/play";
+import { requireUser, type User } from "@/lib/user";
+
+export const metadata: Metadata = { title: "Home" };
+
+export default function HomePage() {
+  return (
+    <Page>
+      <Waiting fallback={<Bones head />}>
+        <Today />
+        <Suspense fallback={<Bones />}>
+          <Practice />
+        </Suspense>
+      </Waiting>
+    </Page>
+  );
+}
+
+async function Today() {
+  await connection();
+  const me = await requireUser();
+  const c = await liveContest();
+  return (
+    <>
+      <Head title={fmtDate(new Date())} />
+      {!c ? (
+        <p className="empty">
+          <strong>No contest this week.</strong>
+          The next one shows here with its countdown.
+        </p>
+      ) : phase(c) === "running" ? (
+        <RunningContest me={me} c={c} />
+      ) : (
+        <Next me={me} c={c} />
+      )}
+    </>
+  );
+}
+
+async function Next({ me, c }: { me: User; c: Contest }) {
+  const { team, members } = await entry(me, c);
+  return (
+    <section className="home-now" aria-label={c.title}>
+      <div className="contest-top">
+        <div>
+          <h2 className="title">{c.title}</h2>
+          <p className="muted" style={{ marginTop: 6 }}>
+            {shape(c)}. {schedule(c)}
+          </p>
+          {c.kind === "team" && (
+            <p className="muted">
+              {team
+                ? `You are on ${team}, with ${members.length - 1} others.`
+                : "You are not on a team yet."}
+            </p>
+          )}
+        </div>
+        <div className="contest-clock">
+          <Clock
+            to={c.start_at.toISOString()}
+            now={new Date().toISOString()}
+            label="until it starts"
+          />
+        </div>
+      </div>
+      <div className="row">
+        <Link
+          href={`/contests/${c.id}`}
+          className="button"
+          transitionTypes={["forward"]}
+        >
+          See the rules
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+async function Practice() {
+  const me = await requireUser();
+  const [open, recent] = await Promise.all([
+    problems(me).then((all) => all.filter((p) => p.state === "open")),
+    submissions(me, { contestId: null }, 5),
+  ]);
+  // What to do next: untried problems, then the ones furthest from the reference.
+  const next = [...open]
+    .sort((a, b) => (a.points ?? -1) - (b.points ?? -1))
+    .slice(0, 6);
+  return (
+    <>
+      <Section
+        title="Practise next"
+        meta={
+          <Link href="/problems" className="link">
+            All problems
+          </Link>
+        }
+      >
+        {next.length === 0 ? (
+          <p className="empty">
+            <strong>No problems are open for practice yet.</strong>
+            They open after the contest that used them.
+          </p>
+        ) : (
+          <PracticeTable rows={next} />
+        )}
+      </Section>
+      {recent.length > 0 && (
+        <Section
+          title="Latest practice results"
+          meta={
+            <Link href="/submissions?in=practice" className="link">
+              All results
+            </Link>
+          }
+        >
+          <SubmissionsTable rows={recent} problem />
+        </Section>
+      )}
+    </>
+  );
+}

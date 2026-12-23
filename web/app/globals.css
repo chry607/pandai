@@ -1,133 +1,116 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
-
-@custom-variant dark (&:is(.dark *));
+@import "./styles/app.css";
+@import "./styles/desk.css";
+@import "./styles/motion.css";
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --font-sans: var(--font-text), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
+/* PandAI's one theme: dusk over University Avenue, from the photo on the welcome page.
+   Everything is flat and rectangular except the sun, a small disc that marks "you" and "now". */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
+  --ground: #100b0e;
+  --surface: #191216;
+  --raised: #231a20;
+  --line: #2e232a;
+  --edge: #4b3a44; /* a control's border */
+  --field: #7d6873; /* an input's border: 3:1 on every surface */
+  --ink: #f4eeee;
+  --muted: #b8abb1;
+  --faint: #94878e;
 
-/* PandAI dark theme: the welcome page's maroon-black and warm ink, square corners.
-   Colour goes on data (--chart-1, UP green lifted for the dark ground); controls stay ink and grey. */
-.dark {
-  --background: #0e0909;
-  --foreground: #f2eded;
-  --card: #181112;
-  --card-foreground: #f2eded;
-  --popover: #1d1516;
-  --popover-foreground: #f2eded;
-  --primary: #f2eded;
-  --primary-foreground: #130708;
-  --secondary: #251b1c;
-  --secondary-foreground: #f2eded;
-  --muted: #251b1c;
-  --muted-foreground: #b9adab;
-  --accent: #251b1c;
-  --accent-foreground: #f2eded;
-  --destructive: #ef6b7d;
-  --border: #2e2223;
-  --input: #4a3a3b;
-  --ring: #9c908e;
-  --radius: 0.125rem;
-  --chart-1: #47a87a;
-  --chart-2: #9c908e;
-  --chart-3: #6f6261;
-  --chart-4: #4a3a3b;
-  --chart-5: #2e2223;
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sun: #ffb9a8;
+  --sun-lit: #ffcdc0;
+  --on-sun: #2e0f12;
+
+  --data: #b78695; /* bars and lines in charts */
+  --ok: #74c69b;
+  --bad: #ff7d8c;
+  --warn: #eaa64f;
+  --wait: #a79aa1;
+
+  --radius: 2px;
+  --gutter: clamp(18px, 3vw, 44px);
+  --bar: 0px; /* height of the "Development page" bar */
+
+  --font-title: var(--font-newsreader), Georgia, serif;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+  color-scheme: dark;
+  accent-color: var(--sun);
+  scrollbar-color: var(--edge) transparent;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
+    border-color: var(--line);
   }
   html {
-    @apply font-sans;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
+  body {
+    display: flex;
+    min-height: 100dvh;
+    flex-direction: column;
+    background: var(--ground);
+    color: var(--ink);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    caret-color: var(--sun);
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+    border-radius: var(--radius);
+  }
+  ::selection {
+    background: #5a3a45;
+    color: var(--ink);
+  }
+  a {
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled,
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  code,
+  pre {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+  ::placeholder {
+    color: var(--faint);
+    opacity: 1;
+  }
+}
+
+.dev-bar {
+  height: var(--bar);
+  display: grid;
+  place-items: center;
+  background: var(--warn);
+  color: #1d1206;
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
