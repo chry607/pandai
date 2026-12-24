@@ -33,8 +33,9 @@ def test_good_solution_is_ok_on_every_split(tmp_path):
     assert all(0.5 < r["raw"] < 0.6 for r in j.splits.values())
 
 
-def test_starter_fails_cleanly(tmp_path):
-    assert grade(tmp_path, (TASK / "starter" / "solution.py").read_text()).verdict == "RE"
+def test_starter_runs_but_earns_nothing(tmp_path):
+    j, base = grade(tmp_path, (TASK / "starter" / "solution.py").read_text()), grade(tmp_path, (TASK / "baseline.py").read_text())
+    assert j.verdict == "OK" and all(j.splits[s]["raw"] <= base.splits[s]["raw"] for s in taskpkg.SPLITS)
 
 
 @pytest.mark.parametrize("name", [n for n, c in CASES.items() if not c.modal_only])

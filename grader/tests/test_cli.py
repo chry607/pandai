@@ -1,5 +1,6 @@
 """The coach's side: packing/unpacking a task package and the CLI's local commands."""
 import json
+import random
 import re
 import stat
 import subprocess
@@ -104,8 +105,8 @@ def test_unpack_refuses_links(tmp_path):
         taskpkg.unpack(z, tmp_path / "x")
 
 
-def cli(*args, cwd):
-    return subprocess.run([sys.executable, "-m", "icaic_cli.main", *args], cwd=cwd, capture_output=True,
+def cli(*args, cwd, typed=""):
+    return subprocess.run([sys.executable, "-m", "icaic_cli.main", *args], cwd=cwd, capture_output=True, input=typed,
                           text=True, env={"PYTHONPATH": f"{ROOT}:{ROOT / 'cli'}", "PATH": "/usr/bin:/bin",
                                           "HOME": str(cwd)})
 
@@ -116,6 +117,51 @@ def test_new_then_test_reports_missing_data(tmp_path):
     assert "id: my-task" in (tmp_path / "my-task" / "task.yaml").read_text()
     r = cli("task", "test", "my-task", cwd=tmp_path)
     assert r.returncode != 0 and "missing or empty data/private/test/labels/" in r.stdout
+
+
+def test_create_makes_a_finished_problem_from_the_example(tmp_path):
+    r = cli("create", "task", cwd=tmp_path, typed="Réactor: yield!\n" + "\n" * 6)
+    assert r.returncode == 0 and "Your problem is ready" in r.stdout, r.stdout + r.stderr
+    folder = tmp_path / "reactor-yield"
+    assert "catalyst" in (folder / "statement.md").read_text() and "yield_percent" not in (folder / "data/private/test/inputs/X.csv").read_text()
+    assert "Note: the starter" not in r.stdout                       # it runs, and earns nothing
+    r = cli("create", "task", "Reactor yield", cwd=tmp_path)
+    assert r.returncode != 0                                         # the folder is never written over
+
+
+def test_create_takes_a_messy_table_and_a_new_one_later(tmp_path):
+    rng = random.Random(1)
+    rows = [(i, rng.uniform(0, 14), rng.choice(["Señorita", "Bukid", ""]), rng.random()) for i in range(400)]
+    text = ["No;pH;Farm, name;noise;safe?"] + [f"{i};{p:.2f};{f};{n:.3f};{'yes' if 5 < p < 9 else 'no'}" for i, p, f, n in rows]
+    text += [text[1], "999;7.0;Bukid;0.5;"]                          # a copy, and a row without an answer
+    (tmp_path / "my water.csv").write_bytes("\n".join(text).encode("cp1252"))
+    # A wrong place, an Excel file, then the table; a wrong column (text with many values is none), then the last; worst kind; notebook; hide No.
+    typed = "Safe water\nWhich wells are safe?\nnowhere.csv\nbook.xlsx\n'my water.csv'\nblue\nnoise?\n5\n9\n3\n2\nsafe?\n1\n"
+    r = cli("task", "create", cwd=tmp_path, typed=typed)
+    assert r.returncode == 0 and "Your problem is ready" in r.stdout, r.stdout + r.stderr
+    for said in ("There is no file nowhere.csv", "Save the table as CSV", "Type the column's name", "2 rows are left out", "Type a number from 1 to 3", "Not possible: safe?"):
+        assert said in r.stdout, said
+    folder = tmp_path / "safe-water"
+    assert (folder / "starter/solution.ipynb").exists() and "No," not in (folder / "data/public/train.csv").read_text()
+    assert "Señorita" in (folder / "statement.md").read_text()
+
+    before = (folder / "data/private/test/labels/y.csv").read_text()
+    (tmp_path / "new.csv").write_text("\n".join(text[:300]).replace("ñ", "n"))
+    r = cli("task", "data", "safe-water", "new.csv", cwd=tmp_path)
+    assert r.returncode == 0 and "doesn't run" not in r.stdout and before != (folder / "data/private/test/labels/y.csv").read_text(), r.stdout + r.stderr
+    (tmp_path / "bad.csv").write_text("pH;noise\n1;2\n")
+    r = cli("task", "data", "safe-water", "bad.csv", cwd=tmp_path)
+    assert r.returncode != 0 and "no column Farm, name, safe?" in r.stderr
+
+
+def test_task_yaml_mistakes_are_told_in_plain_words(tmp_path):
+    cli("task", "new", "my-task", cwd=tmp_path)
+    y = tmp_path / "my-task" / "task.yaml"
+    good = y.read_text()
+    y.write_text(good.replace("direction: higher", "direction: up"))
+    assert "task.yaml, direction: Input should be 'higher' or 'lower'" in cli("task", "test", "my-task", cwd=tmp_path).stdout
+    y.write_text(good.replace("TODO title", "Water: safe"))
+    assert "task.yaml can't be read, line 2" in cli("task", "test", "my-task", cwd=tmp_path).stdout
 
 
 @needs_data
@@ -193,3 +239,28 @@ def test_update_runs_nothing_where_it_can_not(installed, monkeypatch, capsys):
 def test_publish_needs_login(tmp_path):
     r = cli("task", "publish", str(TASK), cwd=tmp_path)
     assert r.returncode != 0 and "pandai login" in r.stderr
+
+
+def test_a_problem_that_fails_the_checks_is_not_uploaded(tmp_path, monkeypatch, capsys):
+    from icaic_cli import coach, main
+
+    cli("create", "task", "Yield", cwd=tmp_path, typed="\n" * 6)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(coach, "load_config", dict)
+    asked = []
+
+    def api(cfg, method, path, body=None):
+        asked.append(path)
+        if path != "/me":
+            raise coach.ApiError("the upload begins")
+        return {}
+    monkeypatch.setattr(coach, "api", api)
+    monkeypatch.setattr(sys, "argv", ["pandai", "task", "publish", "yield"])
+    with pytest.raises(SystemExit, match="the upload begins"):       # a good one gets there
+        main.main()
+    assert asked == ["/me", "/admin/tasks/uploads"]
+
+    (tmp_path / "yield" / "reference.py").write_text((tmp_path / "yield" / "baseline.py").read_text())
+    with pytest.raises(SystemExit, match="Nothing was uploaded"):
+        main.main()
+    assert asked[2:] == ["/me"] and "is not better than the baseline" in capsys.readouterr().out

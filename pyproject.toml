@@ -32,7 +32,7 @@ packages = ["grader", "grader.sandbox", "icaic_cli"]
 package-dir = { "icaic_cli" = "cli/icaic_cli" }
 
 [tool.setuptools.package-data]
-icaic_cli = ["template/*", "template/*/*"]
+icaic_cli = ["example.csv", "template/*", "template/*/*"]
 
 [tool.ruff]                       # `make test` runs it with uvx; nothing to install
 line-length = 120

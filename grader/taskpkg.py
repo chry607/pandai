@@ -48,7 +48,7 @@ class TaskSpec(BaseModel):
 
 
 def load_spec(task_dir) -> TaskSpec:
-    return TaskSpec.model_validate(yaml.safe_load((Path(task_dir) / "task.yaml").read_text()))
+    return TaskSpec.model_validate(yaml.safe_load((Path(task_dir) / "task.yaml").read_text(encoding="utf-8")))
 
 
 def files(task_dir):
@@ -108,8 +108,12 @@ def check_package(task_dir) -> list[str]:
         spec = load_spec(root)
     except FileNotFoundError:
         return ["task.yaml is missing"]
-    except (ValidationError, yaml.YAMLError) as exc:
-        return [f"task.yaml: {exc}"]
+    except ValidationError as exc:
+        return [f"task.yaml, {'.'.join(map(str, e['loc'])) or 'the whole file'}: {e['msg']}" for e in exc.errors()]
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        return [f"task.yaml can't be read{f', line {mark.line + 1}' if mark else ''}. Every line is `name: value`; "
+                "put a value with a colon in it in double quotes."]
 
     problems = []
     if spec.id != root.name:
@@ -125,7 +129,7 @@ def check_package(task_dir) -> list[str]:
 
     if (root / "grader.py").is_file():
         try:
-            tree = ast.parse((root / "grader.py").read_text())
+            tree = ast.parse((root / "grader.py").read_text(encoding="utf-8"))
             defined = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
             problems += [f"grader.py does not define {f}()" for f in GRADER_FUNCTIONS if f not in defined]
         except SyntaxError as exc:

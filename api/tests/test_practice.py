@@ -254,11 +254,25 @@ def test_package_download_comes_from_the_labels_volume(world, monkeypatch):
     assert coach.get("/admin/tasks/tab/package").status_code == 404
 
 
+REST = ["grader.py", "baseline.py", "reference.py", "starter/solution.py", *(f"data/{d}/{k}/x.csv" for k in ("inputs", "labels") for d in (
+    "public/dev", "private/prevalidation", "private/validation", "private/test"))]
+
+
+def test_an_incomplete_package_is_refused_before_the_judge(world):
+    import publish as p
+    names = {"task.yaml", "statement.md", *REST}
+    assert p._missing(names, "solution.py") == []
+    assert p._missing(names - {"baseline.py", "data/private/test/labels/x.csv"} | {"data/private/test/labels/"}, "solution.py") == [
+        "baseline.py", "data/private/test/labels/"]
+
+
 def package(tid, title, statement="Solve it.", folder=""):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:
         z.writestr(f"{folder}task.yaml", f"id: {tid}\ntitle: {title}\n")
         z.writestr(f"{folder}statement.md", statement)
+        for f in REST:
+            z.writestr(folder + f, "x")
     return out.getvalue()
 
 
@@ -327,6 +341,8 @@ def test_a_large_package_is_not_loaded_to_look_into_it(monkeypatch):
     with zipfile.ZipFile(out, "w") as z:
         z.writestr("data/private/big.bin", os.urandom(4 * 2**20))
         z.writestr("task.yaml", "id: tab\ntitle: Tab\n")
+        for f in ["statement.md", *REST]:
+            z.writestr(f, "x")
     content = out.getvalue()
 
     class R2:
@@ -337,4 +353,4 @@ def test_a_large_package_is_not_loaded_to_look_into_it(monkeypatch):
     monkeypatch.setattr(storage, "client", R2)
     monkeypatch.setenv("R2_BUCKET", "b")
     import publish as p
-    assert p._look_inside("k", len(content)) == ("tab", "Tab", None) and sum(asked) < 2**20
+    assert p._look_inside("k", len(content)) == ("tab", "Tab", "x") and sum(asked) < 2**20

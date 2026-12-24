@@ -76,6 +76,10 @@ async function Upload({ searchParams }: Props) {
           <div className="stack" style={{ gap: 18 }}>
             <ol className="stack steps" style={{ gap: 10 }}>
               <li>
+                Is your problem a table? <code>pandai create task</code> makes
+                the whole folder from it, without code.
+              </li>
+              <li>
                 Run <code>pandai task test</code> until it says the folder is
                 ready. Publishing makes the same checks on the real judge.
               </li>

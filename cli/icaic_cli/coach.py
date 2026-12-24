@@ -1,4 +1,5 @@
 """What problem setters run: write, test and publish task packages."""
+import importlib.util
 import shutil
 import sys
 import tempfile
@@ -8,7 +9,7 @@ from pathlib import Path
 
 from icaic_cli.client import ApiError, api, download, load_config, request, upload
 
-TEMPLATE = Path(__file__).resolve().parent / "template"
+TEMPLATE = Path(__file__).resolve().parent / "template"  # for programmers; create.py makes a whole problem from a table
 
 
 def new(a):
@@ -55,36 +56,72 @@ def _checked(name: str) -> Path:
     return folder
 
 
-def test(a):
+def check(folder: Path) -> bool:
+    """Everything publishing looks at, on this computer: the files, then the baseline, the reference and the starter."""
     from grader import local, taskpkg
 
-    folder = Path(a.folder).resolve()  # `.` works from inside the task folder
-    problems = taskpkg.check_package(folder)
-    for p in problems:
-        print(f"package: {p}")
-    if problems:
-        sys.exit("Fix the package problems above first.")
+    if problems := taskpkg.check_package(folder):
+        print("The folder is not complete yet:\n  " + "\n  ".join(problems))
+        return False
+    print("The files are all there. Running the baseline, the reference and the starter on every split:")
     spec = taskpkg.load_spec(folder)
+    runs = {"baseline": folder / f"baseline{spec.ext}", "reference": folder / f"reference{spec.ext}",
+            "starter": folder / "starter" / spec.entry}
+    res = {}
+    for name, file in runs.items():
+        print(file.relative_to(folder))
+        res[name] = local.run(folder, file)
+        _print_judgement(res[name])
+    better = (lambda x, y: x > y) if spec.direction == "higher" else (lambda x, y: x < y)
+    base, ref, start = (res[n] for n in runs)
+    bad = [f"the {n} doesn't run: {res[n].verdict}" for n in ("baseline", "reference") if res[n].verdict != "OK"]
+    if not bad:
+        raw = {s: (base.splits[s]["raw"], ref.splits[s]["raw"]) for s in taskpkg.SPLITS}
+        bad = [f"on {s}, the reference ({hi:.6g}) is not better than the baseline ({lo:.6g})" for s, (lo, hi) in raw.items() if not better(hi, lo)]
+        if bad:
+            bad.append("The baseline is worth 0 points and the reference sets the top, so the reference must win everywhere. "
+                       "Improve the reference, or give the problem more rows or columns that say more about the answer.")
+    if bad:
+        print("\nPublishing would refuse this problem:\n  " + "\n  ".join(bad))
+        return False
+    # Not a reason to refuse: some problems start students from more than nothing on purpose.
+    if start.verdict != "OK":
+        print(f"\nNote: the starter ends with {start.verdict}. Students like one that runs, with answers worth 0 points.")
+    elif any(better(start.splits[s]["raw"], lo) for s, (lo, _) in raw.items()):
+        print("\nNote: the starter already earns points on the hidden tests. Students could hand it in as it is.")
+    return True
+
+
+def test(a):
+    from grader import local
+
+    folder = Path(a.folder).resolve()  # `.` works from inside the task folder
     if a.solution:
-        j = local.run(folder, a.solution)
+        j = local.run(_checked(a.folder), a.solution)
         _print_judgement(j, indent="")
         sys.exit(0 if j.verdict == "OK" else 1)
+    if not check(folder):
+        sys.exit(1)
+    print(f"\nReady to publish: `pandai task publish {a.folder}`. For a blind solve first: `pandai task kit {a.folder}`")
 
-    print("Package OK. Grading baseline and reference on every split (this is what publishing does):")
-    res = {}
-    for name in ("baseline", "reference"):
-        print(f"{name}{spec.ext}")
-        res[name] = local.run(folder, folder / f"{name}{spec.ext}")
-        _print_judgement(res[name])
-    bad = [f"{n} is {j.verdict}" for n, j in res.items() if j.verdict != "OK"]
-    if not bad:
-        for s in taskpkg.SPLITS:
-            lo, hi = res["baseline"].splits[s]["raw"], res["reference"].splits[s]["raw"]
-            if not (hi > lo if spec.direction == "higher" else hi < lo):
-                bad.append(f"{s}: reference {hi} is not better than baseline {lo}")
-    if bad:
-        sys.exit("Publishing would refuse this task:\n  " + "\n  ".join(bad))
-    print(f"Ready to publish: `pandai task publish {a.folder}`. For a blind solve first: `pandai task kit {a.folder}`")
+
+def _check_first(folder: Path):
+    """Before an upload: what the judge would refuse in some minutes is refused here in seconds."""
+    from grader import taskpkg
+
+    if missing := [m for m in ("numpy", "pandas", "sklearn", "torch") if importlib.util.find_spec(m) is None]:
+        sys.exit(f"The checks before an upload need the contest's packages ({', '.join(missing)} not found): install "
+                 "pandai[contest] with the line from the website. To upload unchecked, add --skip-checks.")
+    if taskpkg.load_spec(folder).gpu:
+        import torch
+
+        if not torch.cuda.is_available():
+            return print("This problem needs a GPU, which this computer doesn't have: only the files were checked here. "
+                         "The judge runs the solutions.")
+    print("Checking before the upload ...")
+    if not check(folder):
+        sys.exit("\nNothing was uploaded.")
+    print("\nAll checks passed.")
 
 
 def _ask(question: str):
@@ -99,6 +136,9 @@ def publish(a):
 
     folder = _checked(a.folder)
     cfg = load_config()
+    api(cfg, "GET", "/me")  # not logged in, or not a setter's token: said before the checks, not after
+    if not a.skip_checks:
+        _check_first(folder)
     with tempfile.TemporaryDirectory() as tmp:
         zip_path = taskpkg.pack(folder, Path(tmp) / "package.zip")
         size = zip_path.stat().st_size

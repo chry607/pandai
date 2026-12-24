@@ -11,6 +11,7 @@ import {
   plural,
 } from "@/lib/format";
 import { requireSetter } from "@/lib/setter";
+import { Pick } from "./pick";
 import { isFresh, type Job, jobs, type Problem, problems } from "./data";
 
 export const metadata: Metadata = { title: "Problem bank" };
@@ -55,11 +56,24 @@ async function Bank() {
         {list.length === 0 ? (
           <p className="empty">
             <strong>Nothing is published yet.</strong>
-            Start from the example in tasks/tabular-demo, check it with pandai
-            task test, then publish it.
+            Make one from a table with <code>pandai create task</code>, or see{" "}
+            <Link href="/syllabus/coach" className="link">
+              how to set problems
+            </Link>
+            .
           </p>
         ) : (
-          <Problems list={list} />
+          <Pick
+            all={list.map((p) => p.id)}
+            fresh={list
+              .filter((p) => isFresh(p) && !p.contest)
+              .map((p) => p.id)}
+            closed={list
+              .filter((p) => !p.open_at && !p.contest)
+              .map((p) => p.id)}
+          >
+            <Problems list={list} />
+          </Pick>
         )}
       </Section>
       {deleted.length > 0 && (
@@ -114,14 +128,26 @@ function Problems({ list }: { list: Problem[] }) {
           {list.map((p) => (
             <tr key={p.id}>
               <td className="main-cell" data-m="main">
-                <Link
-                  href={`/setter/problems/${p.id}`}
-                  className="row-link"
-                  transitionTypes={["forward"]}
-                >
-                  {p.title}
-                </Link>
-                <small>{p.id}</small>
+                <div className="pick-cell">
+                  <label className="above">
+                    <input
+                      type="checkbox"
+                      name="pick"
+                      value={p.id}
+                      aria-label={`Select ${p.title}`}
+                    />
+                  </label>
+                  <div>
+                    <Link
+                      href={`/setter/problems/${p.id}`}
+                      className="row-link"
+                      transitionTypes={["forward"]}
+                    >
+                      {p.title}
+                    </Link>
+                    <small>{p.id}</small>
+                  </div>
+                </div>
               </td>
               <td data-m="value">
                 <ProblemWord p={p} />

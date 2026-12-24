@@ -18,10 +18,12 @@ Run test and submit inside the problem's folder. Without a file they take soluti
     pandai --update                    get the newest pandai
 
 Problem setters:
-    pandai task new <task-id>             start a task folder from the example
+    pandai create task                    make a problem from a table: a few questions, no code
+    pandai task data <folder> <table>     put another table into such a problem
+    pandai task new <task-id>             for programmers: an example folder for any kind of problem
     pandai task test <folder> [solution]  check the package and grade it locally
     pandai task kit <folder>              what students will get, as a zip (for a blind solve)
-    pandai task publish <folder>          upload; graded again on the real judge
+    pandai task publish <folder>          check, then upload; graded again on the real judge
     pandai task open <task-id>            let students practise on a published problem
     pandai task pull <task-id>            download a published problem's folder, to edit and republish
     pandai task delete <task-id>          take a problem away; `restore` brings it back
@@ -32,7 +34,7 @@ import getpass
 import sys
 import uuid
 
-from icaic_cli import coach, student
+from icaic_cli import coach, create, student
 from icaic_cli.client import DEFAULT_API, ApiError, api, load_config, save_config
 from icaic_cli.update import update
 
@@ -92,9 +94,17 @@ def parser() -> argparse.ArgumentParser:
     command("result", student.result, "an earlier submission's verdict").add_argument(
         "submission_id", type=uuid.UUID, help="as `pandai status` shows it")
 
+    p = command("create", create.create, "make a problem from a table, by answering questions (problem setters)")
+    p.add_argument("what", choices=["task"])
+    p.add_argument("title", nargs="?", help="the problem's title (default: you are asked)")
+
     task = sub.add_parser("task", help="write, test and publish problems (problem setters)").add_subparsers(
         dest="sub", required=True, metavar="command")
-    command("new", coach.new, "start a task folder from the example", task).add_argument("task_id")
+    command("create", create.create, "the same as `pandai create task`", task).add_argument("title", nargs="?")
+    p = command("data", create.data, "put another table into a problem made by `create`", task)
+    p.add_argument("folder")
+    p.add_argument("table", help="a CSV file with the same columns")
+    command("new", coach.new, "for programmers: start from an example folder", task).add_argument("task_id")
     p = command("test", coach.test, "check and grade locally", task)
     p.add_argument("folder")
     p.add_argument("solution", nargs="?", help="a solution file or folder (default: baseline and reference)")
@@ -102,6 +112,7 @@ def parser() -> argparse.ArgumentParser:
     p = command("publish", coach.publish, "upload and publish, also to update a problem", task)
     p.add_argument("folder")
     p.add_argument("--yes", action="store_true", help="don't ask, even if it replaces a problem")
+    p.add_argument("--skip-checks", action="store_true", help="don't run the solutions on this computer first")
     command("open", coach.open_task, "let students practise on a published problem", task).add_argument("task_id")
     p = command("pull", coach.pull, "download a published problem to edit it", task)
     p.add_argument("task_id")

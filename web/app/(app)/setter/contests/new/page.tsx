@@ -6,7 +6,9 @@ import { ContestForm } from "../form";
 
 export const metadata: Metadata = { title: "New contest" };
 
-export default function NewContestPage() {
+type Props = PageProps<"/setter/contests/new">;
+
+export default function NewContestPage(props: Props) {
   return (
     <Page>
       <Head
@@ -16,21 +18,28 @@ export default function NewContestPage() {
         You can change everything until it starts.
       </Head>
       <Waiting>
-        <NewContest />
+        <NewContest {...props} />
       </Waiting>
     </Page>
   );
 }
 
-async function NewContest() {
+/** With ?problems=<id>,<id>, those are ticked already: the bank's "Make a contest". */
+async function NewContest({ searchParams }: Props) {
   await requireSetter();
-  const [values, { list, left }, everyone] = await Promise.all([
-    contestValues(),
+  const { problems } = await searchParams;
+  const [{ list, left }, everyone] = await Promise.all([
     choices(null),
     people(),
   ]);
+  const wanted = typeof problems === "string" ? problems.split(",") : [];
+  const values = await contestValues(
+    undefined,
+    [...new Set(wanted)].filter((id) => list.some((c) => c.id === id)),
+  );
   return (
     <ContestForm
+      key={values.problems.join()}
       stage="new"
       values={values}
       choices={list}

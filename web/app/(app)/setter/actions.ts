@@ -88,6 +88,25 @@ export async function restoreProblem(taskId: string): Promise<Done> {
   return { ok: true };
 }
 
+/** Some of the bank's ticked problems at a time (pick.tsx): how many opened, and why the others did not. */
+export async function openSeveral(ids: string[]) {
+  await requireSetter();
+  if (!Array.isArray(ids) || ids.length > 10)
+    throw new Error("Open up to 10 problems at a time.");
+  const answers = await Promise.all(
+    ids.map((id) =>
+      callApi(`/admin/tasks/${encodeURIComponent(String(id))}/open`, {
+        method: "POST",
+      }),
+    ),
+  );
+  refresh();
+  return {
+    opened: answers.filter((r) => r.ok).length,
+    wrong: answers.flatMap((r, i) => (r.ok ? [] : [`${ids[i]}: ${r.error}`])),
+  };
+}
+
 /** Shows a problem to students. There is no way back: they can download its hidden inputs. */
 export async function openForPractice(taskId: string): Promise<Done> {
   await requireSetter();

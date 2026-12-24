@@ -56,6 +56,16 @@ def _job(conn, job_id: uuid.UUID, user: dict, lock=False) -> dict:
     return row
 
 
+def _missing(names: set[str], entry) -> list[str]:
+    """What a package can't do without (grader/taskpkg.py check_package): told at once, not after some minutes on the judge."""
+    entry = str(entry)
+    ext = entry.rpartition(".")[2]
+    files = ["statement.md", "grader.py", f"starter/{entry}", f"baseline.{ext}", f"reference.{ext}"]
+    folders = ["data/public/dev/"] + [f"data/private/{s}/" for s in ("prevalidation", "validation", "test")]
+    folders = [f + k for f in folders for k in ("inputs/", "labels/")]
+    return [f for f in files if f not in names] + [f for f in folders if not any(n.startswith(f) and n != f for n in names)]
+
+
 def _look_inside(key: str, size: int) -> tuple[str, str, str | None]:
     """(id, title, statement) of an uploaded package. The judge checks everything else."""
     def text(z, name):
@@ -73,6 +83,8 @@ def _look_inside(key: str, size: int) -> tuple[str, str, str | None]:
             spec = yaml.safe_load(text(z, f"{folder}task.yaml"))
             if not (isinstance(spec, dict) and isinstance(spec.get("id"), str) and isinstance(spec.get("title"), str)):
                 raise ValueError("task.yaml needs an id and a title")
+            if missing := _missing({n.removeprefix(folder) for n in names if n.startswith(folder)}, spec.get("entry", "solution.py")):
+                raise ValueError(f"the folder is not complete, missing: {', '.join(missing)}. `pandai task test` checks all of it")
             statement = text(z, f"{folder}statement.md") if f"{folder}statement.md" in names else None
     except (ValueError, zipfile.BadZipFile, zlib.error, yaml.YAMLError, NotImplementedError, RuntimeError, EOFError) as exc:
         raise HTTPException(422, f"could not read the package: {exc}") from None

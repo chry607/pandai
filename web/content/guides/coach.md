@@ -14,6 +14,23 @@ pandai login
 
 It asks for a token: make one under [Command line](/tokens) and keep it private. `[contest]` installs the judge's exact package versions, so local scores match the judge's. `uv pip install` takes the same line. Install from this archive address, not `git+https://…`: the repository uses SHA-256 commit ids, which uv's git support and older git versions can't fetch. `pandai --update` gets the newest version later.
 
+## A problem from a table, without code
+If your problem is a table (one row per example, one column with the answer), you need no code and no settings file. Save it from Excel as **CSV UTF-8**, then:
+
+```bash
+pandai create task
+```
+
+It asks seven short questions: the title, what the problem is about, where the table is, which column is the answer, how to score, a Python file or a notebook, and which columns students must not see. Press Enter to take what it suggests; without a table of your own it takes an example. Then it writes the whole folder, shares out the rows at random between students and the hidden tests, and checks everything. `READ ME FIRST.txt` in the folder says what each file is.
+
+- **The table:** at least 100 rows with an answer, better a few hundred or more. The answer is a number, or one of up to 20 kinds with at least 20 rows each. Empty cells elsewhere are fine.
+- **Rows that belong together** (ten measurements of one sample, say) can end up on both sides, which makes the problem too easy. Keep one row per sample.
+- **The solutions** it writes already work: the baseline is worth 0 points, the reference sets the top. A better reference makes a better scale.
+- **To upload:** `pandai task publish <problem>`. It checks everything on your computer first and uploads nothing if something is wrong.
+- **Another table later:** `pandai task data <problem> <table.csv>`, with the same columns.
+
+For pictures, sound, text files, or an environment to act in, read on.
+
 ## The way of a problem
 Write the reference and the baseline, then the data and its generator, then `grader.py`, then the statement and the starter. Test it, let somebody solve it blind, publish it.
 
@@ -21,13 +38,15 @@ Write the reference and the baseline, then the data and its generator, then `gra
 pandai task new <problem>          # a folder with a working example to replace
 pandai task test <problem>         # package check + baseline and reference on every split
 pandai task kit <problem>          # what students will get, as a zip: for the blind solve
-pandai task publish <problem>      # upload; graded again on the real judge; students don't see it yet
+pandai task publish <problem>      # checks, then uploads; graded again on the real judge; students don't see it yet
 pandai task open <problem>         # only for a practice problem: let students practise on it
 pandai task pull <problem>         # later, on any computer: the published folder, to edit and republish
 pandai task delete <problem>       # take it away; `pandai task restore <problem>` brings it back
 ```
 
-Publishing also works on the website: [Publish](/setter/upload), with the folder as a zip.
+Publishing also works on the website: [Publish](/setter/upload), with the folder as a zip. In the [problem bank](/setter) you can tick some or all problems, and make a contest with them or open them for practice.
+
+**The starter** should run and give valid answers, but earn 0 points on the hidden tests, so that students begin with something that works and nobody can hand it in as it is. `pandai task test` tells you if it doesn't.
 
 Nothing goes to the website until publishing accepts the folder. It takes only the files listed in the next part; anything else in the folder stays on your computer. Still keep your data generator **outside** the folder, so it can't end up in a package directory by mistake.
 
@@ -39,7 +58,7 @@ Nothing goes to the website until publishing accepts the folder. It takes only t
                    entry: solution.py | solution.ipynb,
                    interactive: true (only for an environment to act in, see below)
   statement.md     shown on the website and in the kit
-  starter/         solution.py or solution.ipynb, matching `entry`
+  starter/         solution.py or solution.ipynb, matching `entry`: runs, but earns 0 points
   baseline.py      → Min_Score      reference.py → SC_Score   (.ipynb if entry is a notebook)
   grader.py        the judge (next part)
   data/public/                                   training data → public, on Hugging Face
@@ -142,7 +161,7 @@ changes the outcome (time limits, GPU).
 **Things that must hold**, because publishing refuses otherwise or because they break the contest:
 - **Reference > baseline on every split.** Publishing refuses if any SC ≤ Min.
 - **The reference runs within the [time budget](#limits)**, timed through `pandai task test`, not in your notebook.
-- **The starter fails cleanly** (RE or PE), and doesn't break the grader.
+- **The starter runs and earns 0 points** on every hidden split (`pandai task test` notes it if not).
 - **One tiny "evil" solution per verdict lives in `<task-id>/tests/`:** wrong shape → PE, NaN → PE, `while True` → TLE.
 - **A solution that reads every file and environment variable it can reach finds no labels.**
 - **The statement, `task.yaml` and `grader.py` agree** on the metric, direction, limits and interface.
