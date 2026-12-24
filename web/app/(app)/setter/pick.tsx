@@ -4,10 +4,11 @@ import { type ReactNode, useRef, useState, useTransition } from "react";
 import { Label } from "@/components/motion";
 import { useOnLeave } from "@/components/use-form";
 import { plural } from "@/lib/format";
-import { openSeveral } from "./actions";
+import { changeSeveral } from "./actions";
 import { MAX_PROBLEMS } from "./contests/rules";
 
 const AT_ONCE = 4;
+const DONE = { open: "opened for practice", delete: "deleted" };
 
 /**
  * The bank's table with a tick box on each row, and what can be done with the ticked ones. The boxes
@@ -17,6 +18,7 @@ export function Pick({
   all,
   fresh,
   closed,
+  free,
   children,
 }: {
   all: string[];
@@ -24,11 +26,14 @@ export function Pick({
   fresh: string[];
   /** Can be opened for practice. */
   closed: string[];
+  /** Can be deleted: in no contest that is still to end. */
+  free: string[];
   children: ReactNode;
 }) {
   const form = useRef<HTMLFormElement>(null);
   const [ticked, setTicked] = useState<string[]>([]);
-  /** How far opening them has come. */
+  const [busy, setBusy] = useState<"open" | "delete">("open");
+  /** How far it has come. */
   const [step, setStep] = useState({ done: 0, of: 0 });
   const [said, setSaid] = useState<string[]>([]);
   const [pending, start] = useTransition();
@@ -37,6 +42,7 @@ export function Pick({
   const picked = ticked.filter((id) => all.includes(id));
   const forContest = picked.filter((id) => fresh.includes(id));
   const toOpen = picked.filter((id) => closed.includes(id));
+  const toDelete = picked.filter((id) => free.includes(id));
   const tooMany = forContest.length > MAX_PROBLEMS;
 
   const boxes = () =>
@@ -48,23 +54,19 @@ export function Pick({
     read();
   }
 
-  function open() {
-    const ids = toOpen;
-    if (
-      !confirm(
-        `Open ${plural(ids.length, "problem")} for practice? Students can then download the hidden inputs. Once a student has practised a problem, no contest can use it any more.`,
-      )
-    )
-      return;
+  function change(what: "open" | "delete", ids: string[], question: string) {
+    if (!confirm(question)) return;
+    setBusy(what);
     setSaid([]);
     start(async () => {
-      const wrong: string[] = [];
-      let opened = 0;
+      const wrong: { id: string; why: string }[] = [];
+      let broken = false;
+      let done = 0;
       setStep({ done: 0, of: ids.length });
       try {
         for (let i = 0; i < ids.length; i += AT_ONCE) {
-          const r = await openSeveral(ids.slice(i, i + AT_ONCE));
-          opened += r.opened;
+          const r = await changeSeveral(ids.slice(i, i + AT_ONCE), what);
+          done += r.done;
           wrong.push(...r.wrong);
           setStep({
             done: Math.min(i + AT_ONCE, ids.length),
@@ -72,10 +74,18 @@ export function Pick({
           });
         }
       } catch {
-        wrong.push("The connection broke off. Open the rest again.");
+        broken = true;
       }
-      setSaid([`${plural(opened, "problem")} opened for practice.`, ...wrong]);
-      if (wrong.length === 0) tick(() => false);
+      // Each reason once, with the problems it is about.
+      const reasons = [...new Set(wrong.map((w) => w.why))].map((why) => {
+        const of = wrong.filter((w) => w.why === why).map((w) => w.id);
+        const names =
+          of.length > 3 ? plural(of.length, "problem") : of.join(", ");
+        return `${names} not ${DONE[what]}: ${why}`;
+      });
+      if (broken) reasons.push("The connection broke off. Try the rest again.");
+      setSaid([`${plural(done, "problem")} ${DONE[what]}.`, ...reasons]);
+      if (reasons.length === 0) tick(() => false);
     });
   }
 
@@ -84,6 +94,8 @@ export function Pick({
       `${picked.length - forContest.length} of them can’t go into a new contest: already practised, or in a contest now.`,
     toOpen.length < picked.length &&
       `${picked.length - toOpen.length} can’t be opened: already open, or in a contest now.`,
+    toDelete.length < picked.length &&
+      `${picked.length - toDelete.length} can’t be deleted: in a contest now.`,
     tooMany && `A contest holds at most ${MAX_PROBLEMS} problems.`,
   ].filter(Boolean);
 
@@ -135,14 +147,40 @@ export function Pick({
             type="button"
             className="button num"
             disabled={pending || toOpen.length === 0}
-            onClick={open}
+            onClick={() =>
+              change(
+                "open",
+                toOpen,
+                `Open ${plural(toOpen.length, "problem")} for practice? Students can then download the hidden inputs. Once a student has practised a problem, no contest can use it any more.`,
+              )
+            }
           >
-            {pending ? (
+            {pending && busy === "open" ? (
               <Label text="Opening…" options={["Opening…"]} />
             ) : toOpen.length > 0 ? (
               `Open ${toOpen.length} for practice`
             ) : (
               "Open for practice"
+            )}
+          </button>
+          <button
+            type="button"
+            className="button danger num"
+            disabled={pending || toDelete.length === 0}
+            onClick={() =>
+              change(
+                "delete",
+                toDelete,
+                `Delete ${plural(toDelete.length, "problem")}? Students and contests can’t use them any more. Results are kept, and you can restore each one later.`,
+              )
+            }
+          >
+            {pending && busy === "delete" ? (
+              <Label text="Deleting…" options={["Deleting…"]} />
+            ) : toDelete.length > 0 ? (
+              `Delete ${toDelete.length}`
+            ) : (
+              "Delete"
             )}
           </button>
         </div>

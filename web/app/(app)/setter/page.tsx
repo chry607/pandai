@@ -71,6 +71,7 @@ async function Bank() {
             closed={list
               .filter((p) => !p.open_at && !p.contest)
               .map((p) => p.id)}
+            free={list.filter((p) => !p.contest).map((p) => p.id)}
           >
             <Problems list={list} />
           </Pick>

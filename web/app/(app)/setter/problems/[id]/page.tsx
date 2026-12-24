@@ -43,7 +43,7 @@ function explain(p: Problem) {
   if (!p.version)
     return "Students and contests can’t use it. Its results are kept, and restoring it brings it back hidden from students.";
   if (p.contest)
-    return "Students can’t practise it until that contest ends. It opens by itself once the contest is final.";
+    return "Students can’t practise it until that contest ends. It opens by itself once the contest is final. Until then it can’t be deleted, unless you take it out of the contest.";
   if (p.open_at)
     return p.practised
       ? "Students can practise it. Some have, so no contest can use it any more."
@@ -87,6 +87,15 @@ async function Manage({ params, searchParams }: Props) {
               <a href={`/setter/problems/${p.id}/package`} className="button">
                 Download the package
               </a>
+              {!p.contest && (
+                <ActionButton
+                  action={deleteProblem.bind(null, p.id)}
+                  label="Delete"
+                  busy="Deleting…"
+                  className="button danger"
+                  confirm={`Delete “${p.title}”? Students and contests can’t use it any more. Its results are kept, and you can restore it later.`}
+                />
+              )}
             </>
           )
         }
@@ -276,26 +285,6 @@ async function Manage({ params, searchParams }: Props) {
               </ul>
             )}
           </Section>
-          {p.version && (
-            <Section title="Delete it">
-              <div className="stack" style={{ gap: 10 }}>
-                <p className="muted small">
-                  {p.contest
-                    ? `It is in ${p.contest}. Take it out of that contest, or wait until it is over.`
-                    : "Students and contests can’t use it any more. Past contests, submissions and scores stay, and you can restore it."}
-                </p>
-                {!p.contest && (
-                  <ActionButton
-                    action={deleteProblem.bind(null, p.id)}
-                    label="Delete the problem"
-                    busy="Deleting…"
-                    className="button danger"
-                    confirm={`Delete “${p.title}”? ${p.open_at ? "Students can’t practise it any more. " : ""}You can restore it later.`}
-                  />
-                )}
-              </div>
-            </Section>
-          )}
         </aside>
       </div>
     </>

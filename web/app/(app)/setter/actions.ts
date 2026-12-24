@@ -88,22 +88,28 @@ export async function restoreProblem(taskId: string): Promise<Done> {
   return { ok: true };
 }
 
-/** Some of the bank's ticked problems at a time (pick.tsx): how many opened, and why the others did not. */
-export async function openSeveral(ids: string[]) {
+/** Some of the bank's ticked problems at a time (pick.tsx): how many it worked for, and why not for the others. */
+export async function changeSeveral(ids: string[], change: "open" | "delete") {
   await requireSetter();
   if (!Array.isArray(ids) || ids.length > 10)
-    throw new Error("Open up to 10 problems at a time.");
+    throw new Error("Change up to 10 problems at a time.");
   const answers = await Promise.all(
     ids.map((id) =>
-      callApi(`/admin/tasks/${encodeURIComponent(String(id))}/open`, {
-        method: "POST",
-      }),
+      change === "delete"
+        ? callApi(`/admin/tasks/${encodeURIComponent(String(id))}`, {
+            method: "DELETE",
+          })
+        : callApi(`/admin/tasks/${encodeURIComponent(String(id))}/open`, {
+            method: "POST",
+          }),
     ),
   );
   refresh();
   return {
-    opened: answers.filter((r) => r.ok).length,
-    wrong: answers.flatMap((r, i) => (r.ok ? [] : [`${ids[i]}: ${r.error}`])),
+    done: answers.filter((r) => r.ok).length,
+    wrong: answers.flatMap((r, i) =>
+      r.ok ? [] : [{ id: ids[i], why: r.error }],
+    ),
   };
 }
 

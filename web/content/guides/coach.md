@@ -44,7 +44,7 @@ pandai task pull <problem>         # later, on any computer: the published folde
 pandai task delete <problem>       # take it away; `pandai task restore <problem>` brings it back
 ```
 
-Publishing also works on the website: [Publish](/setter/upload), with the folder as a zip. In the [problem bank](/setter) you can tick some or all problems, and make a contest with them or open them for practice.
+Publishing also works on the website: [Publish](/setter/upload), with the folder as a zip. In the [problem bank](/setter) you can tick some or all problems, and make a contest with them, open them for practice, or delete them.
 
 **The starter** should run and give valid answers, but earn 0 points on the hidden tests, so that students begin with something that works and nobody can hand it in as it is. `pandai task test` tells you if it doesn't.
 
