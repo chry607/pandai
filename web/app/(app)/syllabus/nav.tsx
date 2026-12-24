@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Folding } from "@/components/folding";
 
 export type NavPage = {
-  slug: string;
+  href: string;
   title: string;
   group: string;
   parts: { slug: string; title: string }[];
@@ -14,11 +14,10 @@ export type NavPage = {
 
 /** The syllabus and the guides. */
 export function SyllabusNav({ pages }: { pages: NavPage[] }) {
-  const here = usePathname().split("/")[2] ?? "";
   return (
     <nav className="docs-nav" aria-label="Syllabus">
       <TopicSearch pages={pages}>
-        <Contents pages={pages} here={here} />
+        <Contents pages={pages} />
       </TopicSearch>
     </nav>
   );
@@ -39,7 +38,7 @@ function TopicSearch({
     p.parts
       .filter((x) => words.every((w) => x.title.toLowerCase().includes(w)))
       .map((x) => ({
-        href: `/syllabus/${p.slug}#${x.slug}`,
+        href: `${p.href}#${x.slug}`,
         title: x.title,
         page: p.title,
       })),
@@ -88,7 +87,9 @@ function TopicSearch({
   );
 }
 
-function Contents({ pages, here }: { pages: NavPage[]; here: string }) {
+/** The pages by group, with the parts of the one you are on. */
+export function Contents({ pages }: { pages: NavPage[] }) {
+  const here = usePathname();
   return (
     <Folding>
       {(close) =>
@@ -99,15 +100,15 @@ function Contents({ pages, here }: { pages: NavPage[]; here: string }) {
               {pages
                 .filter((p) => p.group === g)
                 .map((p) => (
-                  <li key={p.slug}>
+                  <li key={p.href}>
                     <Link
-                      href={`/syllabus/${p.slug}`}
-                      aria-current={here === p.slug ? "page" : undefined}
+                      href={p.href}
+                      aria-current={here === p.href ? "page" : undefined}
                       onClick={close}
                     >
                       {p.title}
                     </Link>
-                    {here === p.slug && p.parts.length > 0 && (
+                    {here === p.href && p.parts.length > 0 && (
                       <ul>
                         {p.parts.map((x) => (
                           <li key={x.slug}>

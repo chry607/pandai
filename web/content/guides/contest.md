@@ -47,7 +47,7 @@ PandAI can give a solution any file, so every kind in the syllabus works. A prob
 - **No internet.** Whatever a solution needs is in the kit, pretrained models included.
 - **Packages:** [these 37](/docs) and Python's standard library, nothing else.
 
-How submissions, scores and the leaderboard work is in [Using PandAI](/syllabus/students#contests).
+How submissions, scores and the leaderboard work is in [Using PandAI](/about/using#contests).
 
 ## Books the syllabus recommends
 The syllabus adds that the reading "does not add requirements": its topics are the scope.

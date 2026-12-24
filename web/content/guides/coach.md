@@ -1,6 +1,6 @@
 You know the ICAIC syllabus and how to design a fair problem. This guide covers only the platform: which files a problem needs, what runs where, how to test and publish it, and how to run a contest.
 
-You work on your own computer with one command-line tool, `pandai`. You don't need the platform's code or any Modal, cloud or database account: `pandai task publish` uploads your folder and the platform does the rest. Worked examples, without their hidden data, are [on GitHub](https://github.com/chry607/pandai/tree/main/tasks): `tabular-demo` (a CSV), `shapes-demo` (images, a notebook, a GPU) and `lost-in-the-fog` ([interactive](#interactive-problems)). What students do is in [Using PandAI](/syllabus/students).
+You work on your own computer with one command-line tool, `pandai`. You don't need the platform's code or any Modal, cloud or database account: `pandai task publish` uploads your folder and the platform does the rest. Worked examples, without their hidden data, are [on GitHub](https://github.com/chry607/pandai/tree/main/tasks): `tabular-demo` (a CSV), `shapes-demo` (images, a notebook, a GPU) and `lost-in-the-fog` ([interactive](#interactive-problems)). What students do is in [Using PandAI](/about/using).
 
 ## Set up your computer
 Once, with Python 3.13 (the judge's version):

@@ -1,4 +1,5 @@
 import "server-only";
+import about from "@/content/guides/about.md";
 import coach from "@/content/guides/coach.md";
 import contest from "@/content/guides/contest.md";
 import packages from "@/content/guides/packages.md";
@@ -15,10 +16,11 @@ import programming from "@/content/syllabus/programming.md";
 import rl from "@/content/syllabus/rl.md";
 import timeSeries from "@/content/syllabus/time-series.md";
 import vision from "@/content/syllabus/vision.md";
+import { USING_HREF } from "@/lib/home";
 import { forThisSite } from "@/lib/site";
 import { SYLLABUS, type Topic } from "@/lib/syllabus";
 
-/* The syllabus and the guides: Markdown in content/, one file for each page, "## " for each part of it. */
+/* The syllabus, the guides and the pages about PandAI: Markdown in content/, one file for each page, "## " for each part of it. */
 
 export type Part = {
   slug: string;
@@ -29,8 +31,9 @@ export type Part = {
 };
 export type Doc = {
   slug: string;
+  href: string;
   title: string;
-  group: "Topics" | "Guides";
+  group: "Topics" | "Guides" | "PandAI";
   intro: string;
   parts: Part[];
 };
@@ -54,10 +57,16 @@ function split(text: string) {
   };
 }
 
-const guide = (name: string, title: string, text: string): Doc => ({
-  slug: name,
+const page = (
+  href: string,
+  title: string,
+  text: string,
+  group: Doc["group"] = "Guides",
+): Doc => ({
+  slug: href.split("/").at(-1)!,
+  href,
   title,
-  group: "Guides",
+  group,
   ...split(forThisSite(text)),
 });
 
@@ -76,7 +85,11 @@ const AREAS: Record<string, string> = {
 };
 
 /** What /docs opens with. */
-export const PACKAGES = guide("packages", "Package docs", packages);
+export const PACKAGES = page("/docs", "Package docs", packages);
+
+export const ABOUT = page("/about", "About PandAI", about, "PandAI");
+/** Also what somebody sees after signing in for the first time (lib/home.ts). */
+export const USING = page(USING_HREF, "Using PandAI", students, "PandAI");
 
 /** The pages of /syllabus. */
 export const DOCS: Doc[] = [
@@ -84,6 +97,7 @@ export const DOCS: Doc[] = [
     const { intro, parts } = split(AREAS[a.slug]);
     return {
       slug: a.slug,
+      href: `/syllabus/${a.slug}`,
       title: a.title,
       group: "Topics",
       intro,
@@ -95,11 +109,19 @@ export const DOCS: Doc[] = [
       }),
     };
   }),
-  guide("syllabus", "How the syllabus works", syllabus),
-  guide("contest", "What a contest asks for", contest),
-  guide("students", "Using PandAI", students),
-  guide("coach", "Setting problems and contests", coach),
+  page("/syllabus/syllabus", "How the syllabus works", syllabus),
+  page("/syllabus/contest", "What a contest asks for", contest),
+  page("/syllabus/coach", "Setting problems and contests", coach),
 ];
+
+/** What the list beside the pages needs of them. */
+export const contents = (docs: Doc[]) =>
+  docs.map(({ href, title, group, parts }) => ({
+    href,
+    title,
+    group,
+    parts: parts.map(({ slug, title }) => ({ slug, title })),
+  }));
 
 export type Hit = { href: string; title: string; page: string; line: string };
 
@@ -112,12 +134,12 @@ export function searchDocs(query: string, limit = 12): Hit[] {
     .map((w) => new RegExp(`(?<![\\p{L}\\d])${w}`, "iu"));
   const has = (text: string) => words.every((w) => w.test(text));
   if (words.length === 0) return [];
-  return [...DOCS, PACKAGES]
+  return [...DOCS, ABOUT, USING, PACKAGES]
     .flatMap((d) =>
       d.parts
         .filter((p) => has(`${d.title} ${p.title} ${p.text}`))
         .map((p) => ({
-          href: `${d === PACKAGES ? "/docs" : `/syllabus/${d.slug}`}#${p.slug}`,
+          href: `${d.href}#${p.slug}`,
           title: p.title,
           page: d.title,
           line: line(p, words),

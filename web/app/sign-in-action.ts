@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth/server";
 import { pool } from "@/lib/db";
-import { HOME } from "@/lib/home";
+import { landing } from "@/lib/home";
 
 export type SignInState = { error: string } | null;
 
@@ -81,7 +81,7 @@ export async function signInWithStudentNumber(
   await record(studentNumber, true, null);
   // A password an admin set is one the admin knows: replace it before anything else.
   if (user.must_set_password) redirect("/set-password");
-  redirect(HOME[user.role] ?? "/");
+  redirect(await landing(user.email, user.role));
 }
 
 async function failed(

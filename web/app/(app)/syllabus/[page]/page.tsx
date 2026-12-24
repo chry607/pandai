@@ -2,12 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache, Suspense } from "react";
-import { Bones, Head, Page } from "@/components/page";
-import { Prose } from "@/components/prose";
-import { ToHash } from "@/components/to-hash";
+import { DocView } from "@/components/doc";
+import { Bones, Page } from "@/components/page";
 import { DOCS } from "@/lib/docs";
 import { problems } from "@/lib/play";
-import { CATEGORY } from "@/lib/syllabus";
 import { requireUser } from "@/lib/user";
 
 type Props = PageProps<"/syllabus/[page]">;
@@ -41,46 +39,19 @@ export default function DocPage(props: Props) {
 async function Doc({ params }: Props) {
   const { at, d } = await find(params);
   if (!d) notFound();
-  const next = DOCS[at + 1];
   return (
-    <Page>
-      <Head title={d.title} back={{ href: "/syllabus", label: "Syllabus" }} />
-      <article className="doc">
-        <Prose text={d.intro} />
-        {d.parts.map((p) => (
-          <section key={p.slug} id={p.slug} aria-labelledby={`${p.slug}-title`}>
-            <h2 id={`${p.slug}-title`}>
-              <a href={`#${p.slug}`}>{p.title}</a>
-            </h2>
-            {p.topic && (
-              <p className="muted">
-                {CATEGORY[p.topic.category]},{" "}
-                {p.topic.level === "C" ? "core" : "extended"}. Expected:{" "}
-                {p.topic.expects}
-              </p>
-            )}
-            <Prose text={p.text} />
-            {d.group === "Topics" && (
-              <Suspense>
-                <Practise topic={p.slug} />
-              </Suspense>
-            )}
-          </section>
-        ))}
-        {next && (
-          <p>
-            <Link
-              href={`/syllabus/${next.slug}`}
-              className="link"
-              transitionTypes={["forward"]}
-            >
-              Next: {next.title}
-            </Link>
-          </p>
-        )}
-      </article>
-      <ToHash />
-    </Page>
+    <DocView
+      d={d}
+      back={{ href: "/syllabus", label: "Syllabus" }}
+      next={DOCS[at + 1]}
+      after={(p) =>
+        p.topic && (
+          <Suspense>
+            <Practise topic={p.slug} />
+          </Suspense>
+        )
+      }
+    />
   );
 }
 

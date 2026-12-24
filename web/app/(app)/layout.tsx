@@ -137,6 +137,7 @@ async function Shell() {
     { href: "/submissions", label: "Submissions" },
     { href: "/tokens", label: "Command line" },
     { href: "/account", label: "Your account" },
+    { href: "/about", label: "About PandAI" },
   ];
   const who = (
     <>

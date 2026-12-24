@@ -19,7 +19,7 @@ export default function TokensPage() {
       <Head title="Command line">
         The pandai command gets problems, runs your solution on your computer
         and sends the results here. Every command and verdict is explained in{" "}
-        <Link href="/syllabus/students" className="link">
+        <Link href="/about/using" className="link">
           Using PandAI
         </Link>
         .

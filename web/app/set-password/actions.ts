@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth/server";
 import { pool } from "@/lib/db";
-import { HOME } from "@/lib/home";
+import { landing } from "@/lib/home";
 
 export type SetPasswordState = { error: string } | null;
 
@@ -53,5 +53,5 @@ export async function setOwnPassword(
     "update users set must_set_password = false where email = lower($1) returning role",
     [session.user.email],
   );
-  redirect(HOME[rows[0]?.role] ?? "/");
+  redirect(await landing(session.user.email, rows[0]?.role));
 }
