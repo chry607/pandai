@@ -10,18 +10,20 @@ import { createUpload, startPublish } from "../actions";
 type Phase =
   | { at: "idle" }
   | { at: "busy"; label: string; sent: number }
+  | { at: "ask"; message: string; jobId: string }
   | { at: "error"; message: string };
 
-export function UploadForm() {
+export function UploadForm({ update }: { update: string | null }) {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<Phase>({ at: "idle" });
   const [round, setRound] = useState(0);
   const busy = phase.at === "busy";
 
+  const fail = (message: string) => setPhase({ at: "error", message });
+
   async function publish() {
     if (!file) return;
-    const fail = (message: string) => setPhase({ at: "error", message });
     if (!file.name.toLowerCase().endsWith(".zip"))
       return fail("Choose a .zip file.");
     try {
@@ -31,11 +33,22 @@ export function UploadForm() {
       await put(up.url, file, up.headers, (sent) =>
         setPhase({ at: "busy", label: "Uploading…", sent }),
       );
-      setPhase({ at: "busy", label: "Starting…", sent: file.size });
-      const started = await startPublish(up.jobId);
-      if (!started.ok) return fail(started.error);
+      await start(up.jobId, false);
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  }
+
+  async function start(jobId: string, confirmed: boolean) {
+    try {
+      setPhase({ at: "busy", label: "Starting…", sent: file?.size ?? 0 });
+      const started = await startPublish(jobId, update, confirmed);
+      if (!started.ok)
+        return "ask" in started
+          ? setPhase({ at: "ask", message: started.error, jobId })
+          : fail(started.error);
       startTransition(() => {
-        router.push(`/setter/jobs/${up.jobId}`, {
+        router.push(`/setter/jobs/${jobId}`, {
           transitionTypes: ["forward"],
         });
         // An empty form for whoever comes back to this page.
@@ -87,18 +100,45 @@ export function UploadForm() {
         {phase.at === "error" && (
           <p className="error-text arrive">{phase.message}</p>
         )}
+        {phase.at === "ask" && (
+          <div className="stack arrive" style={{ gap: 12 }}>
+            <p>{phase.message} Publish it anyway?</p>
+            <div className="row">
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => void start(phase.jobId, true)}
+              >
+                Publish anyway
+              </button>
+              <button
+                type="button"
+                className="button plain"
+                onClick={() => setPhase({ at: "idle" })}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
       </div>
-      <button type="submit" className="button primary" disabled={!file || busy}>
-        <Label
-          text={busy ? phase.label : "Upload and publish"}
-          options={[
-            "Upload and publish",
-            "Preparing…",
-            "Uploading…",
-            "Starting…",
-          ]}
-        />
-      </button>
+      {phase.at !== "ask" && (
+        <button
+          type="submit"
+          className="button primary"
+          disabled={!file || busy}
+        >
+          <Label
+            text={busy ? phase.label : "Upload and publish"}
+            options={[
+              "Upload and publish",
+              "Preparing…",
+              "Uploading…",
+              "Starting…",
+            ]}
+          />
+        </button>
+      )}
     </form>
   );
 }

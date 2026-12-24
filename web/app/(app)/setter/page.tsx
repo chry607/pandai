@@ -42,7 +42,9 @@ export default function BankPage() {
 
 async function Bank() {
   const me = await requireSetter();
-  const [list, uploads] = await Promise.all([problems(), jobs(me, 10)]);
+  const [all, uploads] = await Promise.all([problems(), jobs(me, 10)]);
+  const list = all.filter((p) => p.version);
+  const deleted = all.filter((p) => !p.version);
   const fresh = list.filter((p) => isFresh(p) && !p.contest).length;
   return (
     <>
@@ -60,6 +62,20 @@ async function Bank() {
           <Problems list={list} />
         )}
       </Section>
+      {deleted.length > 0 && (
+        <Section title="Deleted">
+          <ul className="stack" style={{ gap: 8 }}>
+            {deleted.map((p) => (
+              <li key={p.id}>
+                <Link href={`/setter/problems/${p.id}`} className="link">
+                  {p.title}
+                </Link>{" "}
+                <span className="muted small">{p.id}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
       {uploads.length > 0 && (
         <Section title={me.isAdmin ? "Latest uploads" : "Your latest uploads"}>
           <Uploads list={uploads} who={me.isAdmin} />

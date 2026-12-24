@@ -24,6 +24,7 @@ Problem setters:
     pandai task publish <folder>          upload; graded again on the real judge
     pandai task open <task-id>            let students practise on a published problem
     pandai task pull <task-id>            download a published problem's folder, to edit and republish
+    pandai task delete <task-id>          take a problem away; `restore` brings it back
     pandai task status <job-id>           result of an earlier publish
 """
 import argparse
@@ -98,12 +99,18 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("folder")
     p.add_argument("solution", nargs="?", help="a solution file or folder (default: baseline and reference)")
     command("kit", coach.kit, "make the zip students will get", task).add_argument("folder")
-    command("publish", coach.publish, "upload and publish", task).add_argument("folder")
+    p = command("publish", coach.publish, "upload and publish, also to update a problem", task)
+    p.add_argument("folder")
+    p.add_argument("--yes", action="store_true", help="don't ask, even if it replaces a problem")
     command("open", coach.open_task, "let students practise on a published problem", task).add_argument("task_id")
     p = command("pull", coach.pull, "download a published problem to edit it", task)
     p.add_argument("task_id")
     p.add_argument("--version", help="an older version (default: the current one)")
     p.add_argument("--into", help="parent folder (default: the current folder)")
+    p = command("delete", coach.delete, "take a published problem away; its results stay", task)
+    p.add_argument("task_id")
+    p.add_argument("--yes", action="store_true", help="don't ask")
+    command("restore", coach.restore, "bring a deleted problem back", task).add_argument("task_id")
     command("status", coach.status, "result of an earlier publish", task).add_argument("job_id")
     return ap
 
@@ -114,7 +121,7 @@ def main():
         a.fn(a)
     except ApiError as e:
         sys.exit(f"error: {e}")
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):
         sys.exit(130)
 
 

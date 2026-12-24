@@ -30,7 +30,8 @@ export const plans = cache(async (me: User) => {
       Omit<Plan, "problems" | "done" | "closed"> & { tasks: string[] }
     >(
       `select p.id::text, p.title, p.description, p.due_at,
-              array(select task_id from plan_tasks t where t.plan_id = p.id order by t.position) as tasks
+              array(select x.task_id from plan_tasks x join tasks t on t.id = x.task_id and t.current_version_id is not null
+                     where x.plan_id = p.id order by x.position) as tasks
          from plans p order by coalesce(p.due_at < now(), false), p.due_at nulls last, p.id desc`,
     ),
     problems(me),
@@ -57,7 +58,8 @@ export async function pace(me: User, planId: string) {
          union
          select s.user_id, v.task_id from submissions s join task_versions v on v.id = s.task_version_id
           where s.contest_id is null and s.status = 'done' and s.splits->'dev'->>'raw' is not null
-       ) d on d.user_id = u.id and d.task_id in (select task_id from plan_tasks where plan_id = $2)
+       ) d on d.user_id = u.id and d.task_id in (select x.task_id from plan_tasks x join tasks t on t.id = x.task_id
+              where x.plan_id = $2 and t.current_version_id is not null)
       where u.role = 'student' and u.allowlisted group by u.id, r.rating, a.at order by done desc, name`,
     [me.id, planId],
   );

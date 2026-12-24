@@ -5,6 +5,7 @@
     inputs/<task>/<version>/*.zip   hidden inputs for practice, made on the first request
     task-packages/<job>.zip         a coach's upload, deleted once Modal has taken it: it holds labels
 """
+import io
 import os
 from functools import cache
 
@@ -59,6 +60,36 @@ def chunks(key: str, size=2**20):
 
 def read(key: str) -> bytes:
     return b"".join(chunks(key))
+
+
+class _Object(io.RawIOBase):
+    """An object that is read where it is needed, so that looking into a large zip doesn't load it."""
+
+    def __init__(self, key: str, size: int):
+        self.key, self.size, self.at = key, size, 0
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def seek(self, offset, whence=io.SEEK_SET):
+        self.at = offset + {io.SEEK_SET: 0, io.SEEK_CUR: self.at, io.SEEK_END: self.size}[whence]
+        return self.at
+
+    def readinto(self, buffer):
+        end = min(self.at + len(buffer), self.size)
+        if end <= self.at:
+            return 0
+        got = client().get_object(Bucket=bucket(), Key=self.key, Range=f"bytes={self.at}-{end - 1}")["Body"].read()
+        buffer[:len(got)] = got
+        self.at += len(got)
+        return len(got)
+
+
+def open_file(key: str, size: int):
+    return io.BufferedReader(_Object(key, size), 2**18)
 
 
 def delete(key: str):

@@ -9,6 +9,7 @@ export type BySplit = Partial<Record<Split, number>>;
 export type Problem = {
   id: string;
   title: string;
+  /** The current one. None: the problem was deleted. */
   version: string | null;
   versions: number;
   hf_repo: string | null;
@@ -37,7 +38,7 @@ const PROBLEM = `select t.id, t.title, v.version, v.hf_repo, v.spec, v.min_by_sp
       where x.task_id = t.id and c.end_at > now() order by c.start_at limit 1) as contest
   from tasks t left join task_versions v on v.id = t.current_version_id left join users u on u.id = v.published_by`;
 
-/** Every published problem: problem setters work on the set together. */
+/** Every problem, deleted ones last: problem setters work on the set together. */
 export async function problems() {
   const { rows } = await pool.query<Problem>(
     `${PROBLEM} order by v.published_at desc nulls last, t.id`,

@@ -1,5 +1,6 @@
 "use server";
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import { callApi } from "@/lib/api";
 import { requireSetter } from "@/lib/setter";
 import type { Done } from "../actions";
@@ -32,13 +33,29 @@ export async function createUpload(sizeBytes: number): Promise<Upload> {
   };
 }
 
-/** Step 2, once the upload finished: publish on Modal. */
-export async function startPublish(jobId: string): Promise<Done> {
+export type Started = Done | { ok: false; error: string; ask: true };
+
+/**
+ * Step 2, once the upload finished: publish on Modal. `update`: the problem it must be a new version
+ * of. `ask`: it would replace a problem or looks like another one, so it waits for `confirmed`.
+ */
+export async function startPublish(
+  jobId: string,
+  update: string | null,
+  confirmed: boolean,
+): Promise<Started> {
   await requireSetter();
-  const r = await callApi(`/admin/tasks/publish/${encodeURIComponent(jobId)}`, {
-    method: "POST",
-  });
-  return r.ok ? { ok: true } : r;
+  const query = new URLSearchParams();
+  if (update) query.set("update", update);
+  if (confirmed) query.set("confirm", "true");
+  const r = await callApi(
+    `/admin/tasks/publish/${encodeURIComponent(jobId)}?${query}`,
+    { method: "POST" },
+  );
+  if (r.ok) return { ok: true };
+  return r.status === 428
+    ? { ok: false, error: r.error, ask: true }
+    : { ok: false, error: r.error };
 }
 
 /** Asks the API for a running job's state; the API records the result once Modal is done. */
@@ -48,6 +65,27 @@ export async function checkJob(jobId: string): Promise<string | null> {
     `/admin/tasks/publish/${encodeURIComponent(jobId)}`,
   );
   return r.ok ? r.data.status : null;
+}
+
+/** Nobody can use it any more; its results stay (api/publish.py delete_task). */
+export async function deleteProblem(taskId: string): Promise<Done> {
+  await requireSetter();
+  const r = await callApi(`/admin/tasks/${encodeURIComponent(taskId)}`, {
+    method: "DELETE",
+  });
+  if (!r.ok) return r;
+  redirect("/setter");
+}
+
+export async function restoreProblem(taskId: string): Promise<Done> {
+  await requireSetter();
+  const r = await callApi(
+    `/admin/tasks/${encodeURIComponent(taskId)}/restore`,
+    { method: "POST" },
+  );
+  if (!r.ok) return r;
+  refresh();
+  return { ok: true };
 }
 
 /** Shows a problem to students. There is no way back: they can download its hidden inputs. */

@@ -3,13 +3,19 @@ the hidden labels, so R2 has it only until Modal is done; the lasting copy is on
 
     POST /admin/tasks/uploads          {size_bytes} → {job_id, upload_url, headers}
     (the CLI PUTs the zip to upload_url)
-    POST /admin/tasks/publish/{job}    → spawns publish_task on Modal
+    POST /admin/tasks/publish/{job}    → spawns publish_task on Modal. 428 if it would replace a problem or
+                                         looks like another one: again with ?confirm=true goes ahead
     GET  /admin/tasks/publish/{job}    → status; records the result in Neon once Modal is done
     GET  /admin/tasks/{task}/package   → a published version's package zip
+    DELETE /admin/tasks/{task}         → nobody can use the problem any more; its results stay
+    POST /admin/tasks/{task}/restore   → a deleted problem is back, hidden from students
 """
 import logging
 import uuid
+import zipfile
+import zlib
 
+import yaml  # comes with uvicorn[standard]
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from psycopg.types.json import Jsonb
@@ -50,13 +56,70 @@ def _job(conn, job_id: uuid.UUID, user: dict, lock=False) -> dict:
     return row
 
 
+def _look_inside(key: str, size: int) -> tuple[str, str, str | None]:
+    """(id, title, statement) of an uploaded package. The judge checks everything else."""
+    def text(z, name):
+        if z.getinfo(name).file_size > 2**20:
+            raise ValueError(f"{name} is larger than 1 MB")
+        return z.read(name).decode()
+
+    try:
+        with zipfile.ZipFile(storage.open_file(key, size)) as z:
+            names = set(z.namelist())
+            tops = {n.split("/")[0] for n in names} - {"__MACOSX"}
+            folder = "" if "task.yaml" in names else f"{tops.pop()}/" if len(tops) == 1 else ""
+            if f"{folder}task.yaml" not in names:
+                raise ValueError("no task.yaml at the top of the zip (or inside its one folder): zip the problem's folder itself")
+            spec = yaml.safe_load(text(z, f"{folder}task.yaml"))
+            if not (isinstance(spec, dict) and isinstance(spec.get("id"), str) and isinstance(spec.get("title"), str)):
+                raise ValueError("task.yaml needs an id and a title")
+            statement = text(z, f"{folder}statement.md") if f"{folder}statement.md" in names else None
+    except (ValueError, zipfile.BadZipFile, zlib.error, yaml.YAMLError, NotImplementedError, RuntimeError, EOFError) as exc:
+        raise HTTPException(422, f"could not read the package: {exc}") from None
+    return spec["id"], spec["title"], statement
+
+
+def _conflicts(conn, task_id: str, title: str, statement: str | None, updating: bool) -> list[str]:
+    """What the setter should know before this package is published, a sentence each."""
+    found = []
+    old = conn.execute("""select t.title, t.current_version_id is null as deleted, v.published_at, u.name from tasks t
+                          left join task_versions v on v.id = t.current_version_id left join users u on u.id = v.published_by
+                          where t.id = %s""", (task_id,)).fetchone()
+    if old and old["deleted"]:
+        found.append(f"A deleted problem had the id {task_id} (“{old['title']}”). Publishing brings that one back, with its old results.")
+    elif old and not updating:
+        found.append(f"The id {task_id} is already published (“{old['title']}”, {old['published_at']:%b %-d, %Y}"
+                     + (f", by {old['name']}" if old["name"] else "") + "). This replaces its current version.")
+    if old and not old["deleted"]:
+        waiting = conn.execute("""select distinct c.id, c.title from contests c join contest_tasks ct on ct.contest_id = c.id
+                                  join task_versions v on v.id = ct.task_version_id
+                                  where v.task_id = %s and c.start_at > now() order by c.id""", (task_id,)).fetchall()
+        found += [f"“{c['title']}” keeps the version it has now until you save that contest again." for c in waiting]
+    for t in conn.execute("""select t.id, t.title, lower(btrim(t.title)) = lower(btrim(%s)) as same_title,
+                                    exists (select 1 from task_versions p where p.task_id = t.id
+                                            and p.practice_opened_at is not null) as practised
+                             from tasks t join task_versions v on v.id = t.current_version_id
+                             where t.id <> %s and (lower(btrim(t.title)) = lower(btrim(%s)) or btrim(v.statement, E' \\n\\r\\t') = %s)
+                             order by t.id""", (title, task_id, title, (statement or "").strip() or None)):
+        found.append(f"It has the same {'title' if t['same_title'] else 'statement'} as {t['id']} (“{t['title']}”)"
+                     + (", which students have already practised." if t["practised"] else "."))
+    return found
+
+
 @router.post("/publish/{job_id}")
-def start_publish(job_id: uuid.UUID, user=Depends(coach), conn=Depends(get_conn)):
+def start_publish(job_id: uuid.UUID, update: str | None = None, confirm: bool = False,
+                  user=Depends(coach), conn=Depends(get_conn)):
+    """update: the problem this is meant to be a new version of; any other package is refused."""
     job = _job(conn, job_id, user, lock=True)
     if job["status"] != "uploading":
         raise HTTPException(409, f"this job is already {job['status']}")
     if storage.size_of(job["r2_key"]) != job["size_bytes"]:
         raise HTTPException(409, "the upload is missing or incomplete; upload again")
+    task_id, title, statement = _look_inside(job["r2_key"], job["size_bytes"])
+    if update and task_id != update:
+        raise HTTPException(409, f"this package is {task_id} (“{title}”), not {update}; nothing was changed")
+    if not confirm and (found := _conflicts(conn, task_id, title, statement, updating=bool(update))):
+        raise HTTPException(428, " ".join(found))
     try:
         call_id = dispatch.spawn("publish_task", storage.presign_get(job["r2_key"]))
     except dispatch.JudgeDown:
@@ -112,6 +175,34 @@ def _record_version(conn, r: dict, user_id: int):
         (r["task"], r["version"], r["hf_repo"], r["hf_revision"], r.get("kit_zip", False), statement, Jsonb(r["spec"]),
          Jsonb(r["min_by_split"]), Jsonb(r["sc_by_split"]), r["reference_wall_s"], user_id)).fetchone()["id"]
     conn.execute("update tasks set current_version_id = %s where id = %s", (version_id, r["task"]))
+
+
+@router.delete("/{task_id}")
+def delete_task(task_id: str, user=Depends(coach), conn=Depends(get_conn)):
+    """Takes a problem away from everybody. Without a current version it counts as not published, for
+    practice and for contests. Its versions stay: past contests and results need them, and so does the
+    rule that a problem students have practised on can't be in a contest."""
+    row = conn.execute("select current_version_id as v from tasks where id = %s for update", (task_id,)).fetchone()
+    if row is None or row["v"] is None:
+        raise HTTPException(404, f"no published problem {task_id!r}")
+    busy = conn.execute("""select c.title from contests c join contest_tasks ct on ct.contest_id = c.id
+                           join task_versions v on v.id = ct.task_version_id
+                           where v.task_id = %s and c.finalized_at is null order by c.start_at limit 1""", (task_id,)).fetchone()
+    if busy:
+        raise HTTPException(409, f"it is in “{busy['title']}”, which isn't over; take it out of that contest first")
+    conn.execute("update tasks set current_version_id = null, open_at = null, updated_at = now() where id = %s", (task_id,))
+    log.info("%s deleted by user %s", task_id, user["id"])
+    return {"id": task_id, "deleted": True}
+
+
+@router.post("/{task_id}/restore")
+def restore_task(task_id: str, user=Depends(coach), conn=Depends(get_conn)):
+    row = conn.execute("""update tasks set updated_at = now(), current_version_id = (
+                              select id from task_versions where task_id = tasks.id order by published_at desc, id desc limit 1)
+                          where id = %s and current_version_id is null returning current_version_id as v""", (task_id,)).fetchone()
+    if row is None or row["v"] is None:
+        raise HTTPException(404, f"no deleted problem {task_id!r}")
+    return {"id": task_id, "deleted": False}
 
 
 @router.get("/{task_id}/package")

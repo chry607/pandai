@@ -24,6 +24,7 @@ pandai task kit <problem>          # what students will get, as a zip: for the b
 pandai task publish <problem>      # upload; graded again on the real judge; students don't see it yet
 pandai task open <problem>         # only for a practice problem: let students practise on it
 pandai task pull <problem>         # later, on any computer: the published folder, to edit and republish
+pandai task delete <problem>       # take it away; `pandai task restore <problem>` brings it back
 ```
 
 Publishing also works on the website: [Publish](/setter/upload), with the folder as a zip.
@@ -189,6 +190,15 @@ covered until somebody wants the hint. Changing them makes no new version.
 version. Contests that have started keep theirs. Don't change hidden data once students have submitted to a
 version: their stored scores would no longer be comparable, and the practice leaderboard starts again with
 each version. A new version of a problem in an upcoming contest is used only after you save that contest again.
+On the website, **Upload a new version** on the problem's page takes only a package of that problem.
+
+**Conflicts.** Before anything is published, PandAI looks at the package's id, title and statement. If the id is taken,
+or another problem has the same title or statement, it says so and asks. `--yes` answers for a script.
+
+**Deleting it.** **Delete the problem** on its page, or `pandai task delete <task-id>`. Students and new contests can't use it
+any more. Past contests, submissions and scores stay, and so does the rule that a problem students have practised on can't be
+in a contest, even if you publish it again under the same id. A problem in a contest that isn't over can't be deleted.
+Files that were already public on Hugging Face stay there.
 
 ## Interactive problems
 For "choosing actions in interactive environments" (syllabus sections 6 and 11). The hidden data, such as a map or the environment's state, would be the answer. With `interactive: true` in `task.yaml` the judge keeps it away from the solution:

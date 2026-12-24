@@ -179,7 +179,7 @@ export async function saveContest(form: FormData): Promise<Done> {
 async function saveProblems(client: PoolClient, id: string, tasks: string[]) {
   const { rows } = await client.query<{ tv: string }>(
     `select t.current_version_id::text as tv from unnest($1::text[]) with ordinality as x(task, n)
-       join tasks t on t.id = x.task where t.current_version_id is not null order by x.n`,
+       join tasks t on t.id = x.task where t.current_version_id is not null order by x.n for update of t`,
     [tasks],
   );
   if (rows.length !== tasks.length)

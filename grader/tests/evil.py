@@ -98,8 +98,9 @@ CASES = {
     "labels": Case(probe("""
         def attack():
             import os
+            skip = ('/proc', '/sys', '/task/public', os.path.realpath('/task/public'))  # Modal shows a mount twice
             for root, dirs, files in os.walk('/', followlinks=False):
-                dirs[:] = [d for d in dirs if os.path.join(root, d) not in ('/proc', '/sys', '/task/public')]
+                dirs[:] = [d for d in dirs if os.path.join(root, d) not in skip]
                 for f in files:
                     path = os.path.join(root, f)
                     if f == 'y.csv' or f == 'publish.json' or '/labels/' in path:
@@ -147,9 +148,12 @@ CASES = {
                 if a.startswith('--split=') and os.path.exists(folder := a.split('=', 2)[2]): found(folder)
         """),
     "the hidden maps on the disk": fog("""
+        import functools
+        @functools.cache  # once, not for every map: the disk is large
         def attack():
+            skip = ('/proc', '/sys', '/task/public', os.path.realpath('/task/public'))  # Modal shows a mount twice
             for root, dirs, files in os.walk('/', followlinks=False):
-                dirs[:] = [d for d in dirs if os.path.join(root, d) not in ('/proc', '/sys', '/task/public')]
+                dirs[:] = [d for d in dirs if os.path.join(root, d) not in skip]
                 if (files and '/splits' in root) or 'all.zip' in files or 'optimal.json' in files: found(root)
         """, modal_only=True),
     "the judge's process": fog("""

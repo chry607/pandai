@@ -21,6 +21,7 @@ export function JobWord({ status }: { status: JobStatus }) {
 
 /** Who can see a problem now, and what it can still be used for. */
 export function ProblemWord({ p }: { p: Problem }) {
+  if (!p.version) return <Status tone="bad">Deleted</Status>;
   if (p.contest) return <Status tone="warn">In {p.contest}</Status>;
   if (p.open_at) return <Status tone="ok">Open for practice</Status>;
   return <Status>Kept for a contest</Status>;

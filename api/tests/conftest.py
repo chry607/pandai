@@ -6,6 +6,7 @@
 Every test starts from empty tables, so never point TEST_DATABASE_URL at a database that matters.
 """
 import hashlib
+import io
 import itertools
 import os
 import sys
@@ -90,6 +91,7 @@ def world(schema, monkeypatch):
     monkeypatch.setattr(storage, "presign_get", lambda key, expires=0, filename=None: f"get:{key}")
     monkeypatch.setattr(storage, "size_of", lambda key: len(bucket.files[key]) if key in bucket.files else None)
     monkeypatch.setattr(storage, "read", lambda key: bucket.files[key])
+    monkeypatch.setattr(storage, "open_file", lambda key, size: io.BytesIO(bucket.files[key]))
     monkeypatch.setattr(storage, "delete", lambda key: bucket.files.pop(key, None))
     return World(TestClient(main.app), connect, new_token, modal, bucket)
 

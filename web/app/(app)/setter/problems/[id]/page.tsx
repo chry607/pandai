@@ -12,7 +12,7 @@ import { fmtAgo, fmtScore, fmtSeconds, fmtStamp, plural } from "@/lib/format";
 import { submissions } from "@/lib/play";
 import { requireSetter } from "@/lib/setter";
 import { TagsForm } from "@/app/(app)/problems/[id]/mine";
-import { openForPractice } from "../../actions";
+import { deleteProblem, openForPractice, restoreProblem } from "../../actions";
 import {
   downloads,
   isFresh,
@@ -40,6 +40,8 @@ export default function SetterProblemPage(props: Props) {
 
 /** What the state means, and what can be done about it. */
 function explain(p: Problem) {
+  if (!p.version)
+    return "Students and contests can’t use it. Its results are kept, and restoring it brings it back hidden from students.";
   if (p.contest)
     return "Students can’t practise it until that contest ends. It opens by itself once the contest is final.";
   if (p.open_at)
@@ -76,15 +78,17 @@ async function Manage({ params, searchParams }: Props) {
         title={p.title}
         back={{ href: "/setter", label: "Problem bank" }}
         actions={
-          <>
-            <Link href={`/problems/${p.id}`} className="button">
-              See it as a student
-            </Link>
-            {/* A route handler: a plain link, so nothing prefetches the download. */}
-            <a href={`/setter/problems/${p.id}/package`} className="button">
-              Download the package
-            </a>
-          </>
+          p.version && (
+            <>
+              <Link href={`/problems/${p.id}`} className="button">
+                See it as a student
+              </Link>
+              {/* A route handler: a plain link, so nothing prefetches the download. */}
+              <a href={`/setter/problems/${p.id}/package`} className="button">
+                Download the package
+              </a>
+            </>
+          )
         }
       >
         {p.id}
@@ -99,7 +103,14 @@ async function Manage({ params, searchParams }: Props) {
           </p>
           <p className="lede">{explain(p)}</p>
         </div>
-        {!p.open_at && !p.contest && (
+        {!p.version && (
+          <ActionButton
+            action={restoreProblem.bind(null, p.id)}
+            label="Restore"
+            busy="Restoring…"
+          />
+        )}
+        {p.version && !p.open_at && !p.contest && (
           <ActionButton
             action={openForPractice.bind(null, p.id)}
             label="Open for practice"
@@ -115,12 +126,14 @@ async function Manage({ params, searchParams }: Props) {
 
       <div className="split">
         <div className="stack" style={{ gap: 40 }}>
-          <Section
-            title="Baseline and reference"
-            meta="0 points is the baseline; 100 is 90% of the way to the reference"
-          >
-            <Scale min={p.min_by_split ?? {}} sc={p.sc_by_split ?? {}} />
-          </Section>
+          {p.version && (
+            <Section
+              title="Baseline and reference"
+              meta="0 points is the baseline; 100 is 90% of the way to the reference"
+            >
+              <Scale min={p.min_by_split ?? {}} sc={p.sc_by_split ?? {}} />
+            </Section>
+          )}
           <Section
             title="Submissions"
             meta={
@@ -224,16 +237,26 @@ async function Manage({ params, searchParams }: Props) {
           <Section title="What it is about">
             <TagsForm id={p.id} topics={p.topics} difficulty={p.difficulty} />
           </Section>
-          <Section title="Change it">
-            <div className="stack" style={{ gap: 10 }}>
-              <Command>{`pandai task pull ${p.id}`}</Command>
-              <Command>{`pandai task test ${p.id}`}</Command>
-              <Command>{`pandai task publish ${p.id}`}</Command>
-              <p className="muted small">
-                Contests keep the version they started with.
-              </p>
-            </div>
-          </Section>
+          {p.version && (
+            <Section title="Change it">
+              <div className="stack" style={{ gap: 10 }}>
+                <Link
+                  href={`/setter/upload?problem=${p.id}`}
+                  className="button"
+                  transitionTypes={["forward"]}
+                >
+                  Upload a new version
+                </Link>
+                <p className="muted small">Or from the terminal:</p>
+                <Command>{`pandai task pull ${p.id}`}</Command>
+                <Command>{`pandai task test ${p.id}`}</Command>
+                <Command>{`pandai task publish ${p.id}`}</Command>
+                <p className="muted small">
+                  Contests keep the version they started with.
+                </p>
+              </div>
+            </Section>
+          )}
           <Section
             title="Hidden inputs downloaded"
             meta={log.length > 0 && log.length}
@@ -253,6 +276,26 @@ async function Manage({ params, searchParams }: Props) {
               </ul>
             )}
           </Section>
+          {p.version && (
+            <Section title="Delete it">
+              <div className="stack" style={{ gap: 10 }}>
+                <p className="muted small">
+                  {p.contest
+                    ? `It is in ${p.contest}. Take it out of that contest, or wait until it is over.`
+                    : "Students and contests can’t use it any more. Past contests, submissions and scores stay, and you can restore it."}
+                </p>
+                {!p.contest && (
+                  <ActionButton
+                    action={deleteProblem.bind(null, p.id)}
+                    label="Delete the problem"
+                    busy="Deleting…"
+                    className="button danger"
+                    confirm={`Delete “${p.title}”? ${p.open_at ? "Students can’t practise it any more. " : ""}You can restore it later.`}
+                  />
+                )}
+              </div>
+            </Section>
+          )}
         </aside>
       </div>
     </>

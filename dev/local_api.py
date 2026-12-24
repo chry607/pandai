@@ -70,6 +70,7 @@ storage.presign_get = lambda key, expires=0, filename=None: f"{BASE}/_bucket/{ke
 storage.size_of = lambda key: _object(key).stat().st_size if _object(key).is_file() else None
 storage.chunks = lambda key, size=0: _chunks(_object(key))
 storage.read = lambda key: _object(key).read_bytes()
+storage.open_file = lambda key, size: open(_object(key), "rb")
 storage.delete = lambda key: _object(key).unlink(missing_ok=True)
 
 

@@ -6,7 +6,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from icaic_cli.client import api, download, load_config, request, upload
+from icaic_cli.client import ApiError, api, download, load_config, request, upload
 
 TEMPLATE = Path(__file__).resolve().parent / "template"
 
@@ -87,6 +87,13 @@ def test(a):
     print(f"Ready to publish: `pandai task publish {a.folder}`. For a blind solve first: `pandai task kit {a.folder}`")
 
 
+def _ask(question: str):
+    if not sys.stdin.isatty():
+        sys.exit(f"{question}\nNothing was changed. To go ahead, add --yes.")
+    if input(f"{question} [y/N] ").strip().lower() not in ("y", "yes"):
+        sys.exit("Nothing was changed.")
+
+
 def publish(a):
     from grader import taskpkg
 
@@ -102,7 +109,14 @@ def publish(a):
         up = api(cfg, "POST", "/admin/tasks/uploads", {"size_bytes": size})
         print("Uploading (private storage) ...")
         upload(up, zip_path)
-    api(cfg, "POST", f"/admin/tasks/publish/{up['job_id']}")
+    start = f"/admin/tasks/publish/{up['job_id']}"
+    try:
+        api(cfg, "POST", start + "?confirm=true" * a.yes)
+    except ApiError as e:
+        if e.status != 428:  # 428: the API wants to know if this is meant
+            raise
+        _ask(f"{e}\nPublish anyway?")
+        api(cfg, "POST", start + "?confirm=true")
     print(f"Publishing (job {up['job_id']}). Hidden data is stored, then baseline and reference are\n"
           "graded on the real judge; this takes a few minutes plus their running time.")
     _wait(cfg, up["job_id"])
@@ -115,6 +129,18 @@ def status(a):
 def open_task(a):
     api(load_config(), "POST", f"/admin/tasks/{urllib.parse.quote(a.task_id)}/open")
     print(f"Students can practise on {a.task_id} now. Once one of them has, it can't be used in a contest.")
+
+
+def delete(a):
+    if not a.yes:
+        _ask(f"Students and contests can't use {a.task_id} any more after this. Its results stay.\nDelete it?")
+    api(load_config(), "DELETE", f"/admin/tasks/{urllib.parse.quote(a.task_id)}")
+    print(f"Deleted {a.task_id}. `pandai task restore {a.task_id}` brings it back.")
+
+
+def restore(a):
+    api(load_config(), "POST", f"/admin/tasks/{urllib.parse.quote(a.task_id)}/restore")
+    print(f"{a.task_id} is back, hidden from students until `pandai task open {a.task_id}` or a contest with it.")
 
 
 def _wait(cfg, job_id):

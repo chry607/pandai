@@ -1,5 +1,8 @@
 """Practice: hidden inputs go out, predictions come back, labels never do; and publishing."""
+import io
 import json
+import os
+import zipfile
 
 import psycopg
 import pytest
@@ -194,9 +197,10 @@ def test_a_setter_may_grade_a_file_outside_contests(world):
 # ── publishing ────────────────────────────────────────────────────────────────
 
 def publish(world, coach, result):
-    job = coach.post("/admin/tasks/uploads", {"size_bytes": 3}).json()
+    content = package("tab", "Tab")
+    job = coach.post("/admin/tasks/uploads", {"size_bytes": len(content)}).json()
     key = job["upload_url"].removeprefix("put:")
-    world.bucket.files[key] = b"zip"
+    world.bucket.files[key] = content
     assert coach.post(f"/admin/tasks/publish/{job['job_id']}").status_code == 200
     assert coach.get(f"/admin/tasks/publish/{job['job_id']}").json()["status"] == "running"
     world.modal.results[world.modal.named("publish_task")[-1].id] = result
@@ -248,3 +252,89 @@ def test_package_download_comes_from_the_labels_volume(world, monkeypatch):
     import storage
     monkeypatch.setattr(storage, "chunks", missing)
     assert coach.get("/admin/tasks/tab/package").status_code == 404
+
+
+def package(tid, title, statement="Solve it.", folder=""):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr(f"{folder}task.yaml", f"id: {tid}\ntitle: {title}\n")
+        z.writestr(f"{folder}statement.md", statement)
+    return out.getvalue()
+
+
+def start(world, coach, content, query=""):
+    job = coach.post("/admin/tasks/uploads", {"size_bytes": len(content)}).json()
+    world.bucket.files[job["upload_url"].removeprefix("put:")] = content
+    return coach.post(f"/admin/tasks/publish/{job['job_id']}{query}"), job["job_id"]
+
+
+def test_publishing_asks_before_it_replaces_or_repeats_a_problem(world):
+    coach, ana = world.user("coach", "coach"), world.user("ana")
+    tv = world.task("tab")
+    world.sql("update task_versions set statement = 'Find the way.'")
+    world.contest(tv, start="1 day", end="2 days", title="Mock 9")
+    started = lambda: len(world.modal.named("publish_task"))  # noqa: E731
+
+    r, job = start(world, coach, package("tab", "Tab"))
+    assert r.status_code == 428 and "already published" in r.json()["detail"] and "Mock 9" in r.json()["detail"]
+    assert started() == 0
+    assert coach.post(f"/admin/tasks/publish/{job}?confirm=true").status_code == 200 and started() == 1
+
+    r, _ = start(world, coach, package("new", " tAB "))
+    assert r.status_code == 428 and "same title as tab" in r.json()["detail"]
+    r, _ = start(world, coach, package("new", "Other", "Find the way.\n", folder="new/"))
+    assert r.status_code == 428 and "same statement as tab" in r.json()["detail"]
+    r, _ = start(world, coach, package("new", "Other"), "?update=tab")
+    assert r.status_code == 409 and "not tab" in r.json()["detail"]
+    for broken in (b"zip", package("new", "[1, 2]")):
+        assert start(world, coach, broken)[0].status_code == 422
+    assert start(world, coach, package("new", "Other"))[0].status_code == 200
+    assert ana.post(f"/admin/tasks/publish/{job}").status_code == 403
+
+
+def test_a_deleted_problem_is_gone_but_its_past_is_not(world):
+    coach, ana = world.user("coach", "coach"), world.user("ana")
+    tv = world.task("tab")
+    assert ana.practise("tab").status_code == 200
+    assert ana.delete("/admin/tasks/tab").status_code == 403
+    assert coach.delete("/admin/tasks/tab").status_code == 200
+    assert coach.delete("/admin/tasks/tab").status_code == 404
+    assert ana.get("/tasks").json()["tasks"] == [] == coach.get("/tasks").json()["tasks"]
+    assert ana.practise("tab").status_code == 404 and ana.get("/tasks/tab").status_code == 404
+    assert world.sql("select count(*) as n from submissions")[0]["n"] == 1
+
+    r, job = start(world, coach, package("tab", "Tab"))
+    assert r.status_code == 428 and "brings that one back" in r.json()["detail"]
+    assert coach.post("/admin/tasks/tab/restore").status_code == 200
+    assert coach.post("/admin/tasks/tab/restore").status_code == 404
+    assert ana.get("/tasks").json()["tasks"] == [] and len(coach.get("/tasks").json()["tasks"]) == 1    # back, but hidden
+    with pytest.raises(Exception, match="practised"):                                 # the rule outlives the deletion
+        world.contest(tv)
+
+
+def test_a_problem_in_a_contest_that_is_not_over_stays(world):
+    coach = world.user("coach", "coach")
+    cid = world.contest(world.task("tab", opened=False))
+    r = coach.delete("/admin/tasks/tab")
+    assert r.status_code == 409 and "Mock" in r.json()["detail"]
+    world.sql("update contests set finalized_at = now(), end_at = now() where id = %s", cid)
+    assert coach.delete("/admin/tasks/tab").status_code == 200
+
+
+def test_a_large_package_is_not_loaded_to_look_into_it(monkeypatch):
+    import storage
+    out, asked = io.BytesIO(), []
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("data/private/big.bin", os.urandom(4 * 2**20))
+        z.writestr("task.yaml", "id: tab\ntitle: Tab\n")
+    content = out.getvalue()
+
+    class R2:
+        def get_object(self, Bucket, Key, Range):
+            a, b = map(int, Range.removeprefix("bytes=").split("-"))
+            asked.append(b + 1 - a)
+            return {"Body": io.BytesIO(content[a:b + 1])}
+    monkeypatch.setattr(storage, "client", R2)
+    monkeypatch.setenv("R2_BUCKET", "b")
+    import publish as p
+    assert p._look_inside("k", len(content)) == ("tab", "Tab", None) and sum(asked) < 2**20
