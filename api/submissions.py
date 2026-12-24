@@ -10,7 +10,8 @@
 
 Two kinds share this path. `run` is a solution file, graded in a sandbox: only during a contest
 that is running (checked here, on the server's clock), or by a problem setter testing. `predictions`
-is what a practice run on the student's own machine produced (tasks.py creates it).
+is a practice run on the student's own machine (tasks.py creates it): the solution with its outputs,
+or, in an interactive problem, the solution with the score that machine gave it (splits.dev).
 """
 import hashlib
 import math
@@ -29,6 +30,10 @@ from db import get_conn
 
 router = APIRouter()
 FILE_TYPE = "application/octet-stream"
+
+# A contest pins its problems until it ends, whatever was opened before.
+IN_OPEN_CONTEST = """exists (select 1 from contest_tasks ct join task_versions v on v.id = ct.task_version_id
+                             join contests c on c.id = ct.contest_id where v.task_id = t.id and c.end_at > now())"""
 
 
 class NewSubmission(BaseModel):
@@ -159,9 +164,12 @@ def create(req: NewSubmission, user=Depends(current_user), conn=Depends(get_conn
         tv, team = _contest_entry(conn, user, req.task_id, contest_id)
     elif is_setter(user):  # testing a problem before students see it
         tv, team = current_version(conn, req.task_id), None
-    else:
-        raise HTTPException(409, "practice runs on your own machine: `icaic evaluate` in the problem's folder. "
-                                 "The judge grades files only during a contest")
+    else:  # `pandai submit` practises by itself where that is possible, since Dec 24, 2026
+        old = conn.execute(f"select 1 from tasks t where id = %s and open_at is not null and not {IN_OPEN_CONTEST}",
+                           (req.task_id,)).fetchone()
+        raise HTTPException(409, "no contest with this problem is running" + (
+            ". To practise, install the newest pandai (website: Command line), then run `pandai submit` again" if old
+            else ", and it isn't open for practice yet"))
     spec = tv["spec"]
     entry = spec["entry"]
     ext = entry[entry.rindex("."):]
@@ -211,8 +219,12 @@ def submit(sid: uuid.UUID, user=Depends(current_user), conn=Depends(get_conn)):
     left = check_limits(conn, user, tv, sub["contest_id"], sub["team_id"], sub["sha256"],
                         practice=sub["kind"] == "predictions")
     conn.execute("update submissions set received_at = now() where id = %s", (sid,))
-    sub = start(conn, sub)
-    dispatch.wake.set()
+    if sub["splits"]:  # it came with its score: nothing for the judge to do
+        sub = conn.execute("""update submissions set status = 'done', verdict = 'OK', finished_at = now()
+                              where id = %s returning *""", (sid,)).fetchone()
+    else:
+        sub = start(conn, sub)
+        dispatch.wake.set()
     return {"id": str(sid), "status": sub["status"], "left": left}
 
 
@@ -335,6 +347,8 @@ def rejudge(sid: uuid.UUID, user=Depends(require_role("coach", "admin")), conn=D
     sub = _row(conn, sid, user, lock=True)
     if sub["status"] != "done":
         raise HTTPException(409, "it is still being graded" if sub["status"] != "uploading" else "it was never uploaded")
+    if "dev" in (sub["splits"] or {}):
+        raise HTTPException(409, "it was scored on the student's own computer; the judge has nothing to score")
     if storage.size_of(sub["r2_key"]) != sub["size_bytes"]:
         raise HTTPException(409, "the submitted file is no longer stored")
     if sub["contest_id"]:

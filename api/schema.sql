@@ -15,7 +15,7 @@ alter table users drop constraint if exists users_student_number_check;
 alter table users add constraint users_student_number_check
     check (student_number ~ '^[0-9]{9}$');
 
--- Personal tokens for the icaic CLI. Only the sha256 is stored.
+-- Personal tokens for the pandai CLI. Only the sha256 is stored.
 create table if not exists api_tokens (
     id           bigserial primary key,
     user_id      bigint not null references users(id),
@@ -146,7 +146,7 @@ alter table users add column if not exists must_set_password boolean not null de
 -- ── Submissions and mock contests ──────────────────────────────────────────────
 
 -- A mock contest: problems pinned to the versions they had when added, a time window and an
--- optional freeze. Individual only for now (PLAN.md's team mode comes later).
+-- optional freeze. Teams are further down.
 create table if not exists contests (
     id           bigserial primary key,
     title        text not null,
@@ -216,8 +216,8 @@ alter table tasks alter column open_at drop default;
 alter table tasks add column if not exists kit_public_at timestamptz default now();
 alter table tasks alter column kit_public_at drop default;
 
--- The first time a student downloaded this version's hidden inputs. From then on no version of the
--- problem can be put in a contest.
+-- The first time a student practised on this version: downloaded its hidden inputs, or in an interactive
+-- problem sent a result. From then on no version of the problem can be put in a contest.
 alter table task_versions add column if not exists practice_opened_at timestamptz;
 alter table task_versions add column if not exists kit_zip boolean not null default false;
 -- Null for versions published before this column: the website reads those from Hugging Face.
@@ -227,8 +227,8 @@ update task_versions set spec = spec || '{"interactive": true}'
     where task_id = 'lost-in-the-fog' and not spec ? 'interactive';
 
 -- The core rule, kept here because the website writes contests and the API opens practice: a
--- problem students have practised on, or an interactive one, can't be put in a contest. The lock
--- makes this wait for a hidden-inputs download in progress, and the other way round (api/tasks.py).
+-- problem students have practised on can't be put in a contest. The lock makes this wait for a
+-- hidden-inputs download in progress, and the other way round (api/tasks.py).
 create or replace function contest_task_is_fresh() returns trigger language plpgsql as $$
 declare
     problem text;
@@ -238,9 +238,6 @@ begin
     if exists (select 1 from task_versions where task_id = problem and practice_opened_at is not null) then
         raise exception 'students have practised on %, so it can''t be in a contest', problem
             using errcode = 'check_violation';
-    end if;
-    if exists (select 1 from task_versions where id = new.task_version_id and spec->>'interactive' = 'true') then
-        raise exception '% is interactive, so it is for practice only', problem using errcode = 'check_violation';
     end if;
     return new;
 end $$;
@@ -322,8 +319,9 @@ create table if not exists replays (
     primary key (contest_id, user_id)
 );
 
--- run: a file graded in a sandbox. predictions: outputs of a practice run on the student's own
--- machine (wall_s and peak_mb are then what that machine reported).
+-- run: a file graded in a sandbox. predictions: a practice run on the student's own machine, whose
+-- outputs the judge scores (wall_s and peak_mb are then what that machine reported, and in an
+-- interactive problem the score too: splits.dev, on the public dev split).
 alter table submissions add column if not exists kind text not null default 'run';
 alter table submissions drop constraint if exists submissions_kind_check;
 alter table submissions add constraint submissions_kind_check check (kind in ('run', 'predictions'));
@@ -335,3 +333,179 @@ alter table submissions add constraint submissions_status_check
 alter table submissions add column if not exists retry_at timestamptz;
 alter table submissions add column if not exists est_cost_usd double precision;
 create index if not exists submissions_pending on submissions (status) where status in ('queued', 'running');
+
+-- ── Names, standings, forum, study (PLAN.md §7c) ───────────────────────────────
+
+-- What somebody chose to be called. display_name is the one name everybody sees; it never falls back
+-- to the student number, which is what they sign in with.
+alter table users add column if not exists handle text;
+alter table users drop constraint if exists users_handle_check;
+alter table users add constraint users_handle_check check (handle ~ '^[A-Za-z][A-Za-z0-9_.-]{1,18}[A-Za-z0-9_]$');
+create unique index if not exists users_handle on users (lower(handle));
+alter table users add column if not exists display_name text
+    generated always as (coalesce(handle, name, 'Student ' || id::text)) stored;
+alter table users add column if not exists bio text;
+alter table users add column if not exists link text;
+-- theme, accent, motion, mute (kinds of notifications), real_name (web/lib/prefs.ts).
+alter table users add column if not exists prefs jsonb not null default '{}';
+
+create table if not exists avatars (
+    user_id bigint primary key references users(id),
+    type    text not null check (type in ('image/webp', 'image/png', 'image/jpeg')),
+    bytes   bytea not null check (octet_length(bytes) <= 100000),
+    at      timestamptz not null default now()
+);
+
+create table if not exists friends (
+    user_id   bigint not null references users(id),
+    friend_id bigint not null references users(id),
+    at        timestamptz not null default now(),
+    primary key (user_id, friend_id),
+    check (user_id <> friend_id)
+);
+
+-- Who is in a contest, and how. Officially: they get a place and a rating, and their results count in
+-- everybody's points. Out of competition (* on the leaderboard): scored and shown among the others,
+-- without changing anything for them; problem setters always are. People register on the website, and
+-- a first submission registers whoever didn't.
+create table if not exists contest_entries (
+    contest_id     bigint not null references contests(id) on delete cascade,
+    participant_id bigint not null,               -- a user, or a team in a team contest
+    official       boolean not null,
+    at             timestamptz not null default now(),
+    primary key (contest_id, participant_id)
+);
+create or replace function submission_enters_contest() returns trigger language plpgsql as $$
+begin
+    insert into contest_entries (contest_id, participant_id, official)
+        select new.contest_id, coalesce(new.team_id, id), new.team_id is not null or role = 'student'
+        from users where id = new.user_id
+        on conflict do nothing;
+    return new;
+end $$;
+create or replace trigger submissions_enter before insert on submissions
+    for each row when (new.contest_id is not null) execute function submission_enters_contest();
+insert into contest_entries (contest_id, participant_id, official, at)  -- submissions from before this table
+    select s.contest_id, coalesce(s.team_id, s.user_id), bool_or(s.team_id is not null or u.role = 'student'),
+           min(s.received_at)
+    from submissions s join users u on u.id = s.user_id where s.contest_id is not null group by 1, 2
+    on conflict do nothing;
+-- Whose results make up the official places and points.
+create or replace view contest_official as
+    select contest_id, participant_id from contest_entries e where official and not exists (
+        select 1 from contest_disqualified d
+        where d.contest_id = e.contest_id and d.participant_id = e.participant_id);
+
+-- Everybody's rating after each rated contest (api/ratings.py). Worked out again from the first
+-- contest on whenever a result changes. Team contests are never rated.
+alter table contests add column if not exists rated boolean not null default true;
+create table if not exists ratings (
+    contest_id bigint not null references contests(id) on delete cascade,
+    user_id    bigint not null references users(id),
+    place      int not null,
+    before     int not null,
+    after      int not null,
+    primary key (contest_id, user_id)
+);
+create or replace view user_ratings as
+    select distinct on (r.user_id) r.user_id, r.after as rating
+    from ratings r join contests c on c.id = r.contest_id
+    order by r.user_id, c.end_at desc, c.id desc;
+
+create table if not exists notifications (
+    id      bigserial primary key,
+    user_id bigint not null references users(id),
+    kind    text not null check (kind in ('announcement', 'contest', 'answer', 'reply', 'news')),
+    key     text not null,                        -- what it is about: news about the same thing replaces it
+    text    text not null,
+    href    text not null,
+    at      timestamptz not null default now(),
+    read_at timestamptz,
+    unique (user_id, key)
+);
+create index if not exists notifications_user on notifications (user_id, at desc);
+-- The one way to notify, for the API and the website: leaves out what somebody muted.
+create or replace function notify_people(p_people bigint[], p_kind text, p_key text, p_text text, p_href text)
+returns void language sql as $$
+    insert into notifications (user_id, kind, key, text, href)
+        select id, p_kind, p_key, p_text, p_href from users
+        where id = any(p_people) and allowlisted and not coalesce(prefs->'mute' ? p_kind, false)
+    on conflict (user_id, key) do update
+        set text = excluded.text, href = excluded.href, at = now(), read_at = null
+        where notifications.text <> excluded.text
+$$;
+
+-- The forum. A thread has a title; a reply has a root. About a problem, a contest, or neither.
+create table if not exists posts (
+    id         bigserial primary key,
+    root_id    bigint references posts(id) on delete cascade,
+    user_id    bigint not null references users(id),
+    kind       text not null default 'discussion'
+               check (kind in ('discussion', 'announcement', 'editorial', 'solution')),
+    title      text,
+    body       text not null,
+    task_id    text references tasks(id),
+    contest_id bigint references contests(id) on delete set null,
+    pinned     boolean not null default false,
+    locked     boolean not null default false,
+    created_at timestamptz not null default now(),
+    edited_at  timestamptz,
+    deleted_at timestamptz,
+    check ((root_id is null) = (title is not null))
+);
+create index if not exists posts_root on posts (root_id, created_at);
+create index if not exists posts_task on posts (task_id) where task_id is not null;
+create table if not exists post_likes (
+    post_id bigint not null references posts(id) on delete cascade,
+    user_id bigint not null references users(id),
+    primary key (post_id, user_id)
+);
+
+-- What a problem is about: topics of the syllabus (web/lib/syllabus.ts). Set on the website, so
+-- changing them makes no new version.
+alter table tasks add column if not exists topics text[] not null default '{}';
+alter table tasks add column if not exists difficulty text check (difficulty in ('easy', 'medium', 'hard'));
+
+-- Only for the person who wrote it.
+create table if not exists problem_notes (
+    user_id bigint not null references users(id),
+    task_id text not null references tasks(id),
+    saved   boolean not null default false,       -- on their list of problems to come back to
+    note    text,
+    primary key (user_id, task_id)
+);
+
+-- Problems to work through in order, put together by a setter.
+create table if not exists plans (
+    id          bigserial primary key,
+    title       text not null,
+    description text,
+    due_at      timestamptz,
+    created_by  bigint references users(id),
+    created_at  timestamptz not null default now()
+);
+create table if not exists plan_tasks (
+    plan_id  bigint not null references plans(id) on delete cascade,
+    task_id  text not null references tasks(id),
+    position int not null,
+    primary key (plan_id, task_id)
+);
+
+-- Problems somebody has cleared: a validation score at the reference mark, 90% of the way from the
+-- baseline to the reference solution (100 points, unless somebody did better still). In practice, or
+-- in a contest that is final; a team's result clears it for everyone on the team.
+create or replace view cleared as
+    select w.user_id, v.task_id, min(s.received_at) as at
+    from submissions s
+    join task_versions v on v.id = s.task_version_id
+    left join contests c on c.id = s.contest_id
+    cross join lateral (
+        select s.user_id where s.team_id is null
+        union all select m.user_id from contest_team_members m where m.team_id = s.team_id) w
+    cross join lateral (
+        select (s.splits->'validation'->>'raw')::float8 as raw, (v.min_by_split->>'validation')::float8 as mn,
+               (v.sc_by_split->>'validation')::float8 as sc) x
+    where s.status = 'done' and s.counted and (s.contest_id is null or c.finalized_at is not null)
+      and case when v.spec->>'direction' = 'higher' then x.raw >= x.mn + 0.9 * (x.sc - x.mn)
+               else x.raw <= x.mn + 0.9 * (x.sc - x.mn) end
+    group by 1, 2;

@@ -1,6 +1,7 @@
 import "server-only";
 import { pool } from "@/lib/db";
 import type { Spec, Split } from "@/lib/play";
+import type { Difficulty } from "@/lib/syllabus";
 import type { User } from "@/lib/user";
 
 export type BySplit = Partial<Record<Split, number>>;
@@ -18,14 +19,17 @@ export type Problem = {
   published_at: Date | null;
   published_by: string | null;
   open_at: Date | null;
-  /** Students have had its hidden inputs, so no contest can use it (schema.sql, contest_tasks_fresh). */
+  /** Students have practised on it, so no contest can use it (schema.sql, contest_tasks_fresh). */
   practised: boolean;
   /** A contest with it that has not ended. */
   contest: string | null;
+  /** Slugs of the syllabus (lib/syllabus.ts). */
+  topics: string[];
+  difficulty: Difficulty | null;
 };
 
 const PROBLEM = `select t.id, t.title, v.version, v.hf_repo, v.spec, v.min_by_split, v.sc_by_split,
-    v.reference_wall_s, v.published_at, u.name as published_by, t.open_at,
+    v.reference_wall_s, v.published_at, u.name as published_by, t.open_at, t.topics, t.difficulty,
     (select count(*)::int from task_versions x where x.task_id = t.id) as versions,
     exists (select 1 from task_versions x where x.task_id = t.id and x.practice_opened_at is not null) as practised,
     (select c.title from contests c join contest_tasks ct on ct.contest_id = c.id
@@ -49,7 +53,7 @@ export async function problem(id: string) {
 }
 
 /** Whether a contest may use it. The database has the last word. */
-export const isFresh = (p: Problem) => !p.practised && !p.spec?.interactive;
+export const isFresh = (p: Problem) => !p.practised;
 
 /** Who downloaded a problem's hidden inputs, last time first. */
 export async function downloads(taskId: string) {
@@ -59,7 +63,7 @@ export async function downloads(taskId: string) {
     times: number;
     last_at: Date;
   }>(
-    `select coalesce(u.name, u.student_number) as who, v.version, count(*)::int as times, max(d.at) as last_at
+    `select coalesce(u.name, u.display_name) as who, v.version, count(*)::int as times, max(d.at) as last_at
        from input_downloads d join task_versions v on v.id = d.task_version_id join users u on u.id = d.user_id
       where v.task_id = $1 group by u.id, v.id order by last_at desc limit 200`,
     [taskId],

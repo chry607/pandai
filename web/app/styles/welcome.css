@@ -2,6 +2,8 @@
 .welcome {
   display: grid;
   min-height: calc(100svh - var(--bar));
+  background: var(--ground);
+  color: var(--ink);
   flex: 1;
   grid-template-columns: 44vw minmax(0, 1fr);
 }
@@ -166,10 +168,6 @@
     max-width: none;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .welcome-photo img,
-  .city,
-  .horizon i {
-    animation: none !important;
-  }
+[data-motion="less"] :is(.welcome-photo img, .city, .horizon i) {
+  animation: none !important;
 }

@@ -6,6 +6,7 @@ A problem's points for one raw score:
     points = 100 (raw - Min) / (Top - Min), clamped to 0..100. A failed submission scores 0.
 The same formula serves "higher is better" and "lower is better": both differences change sign.
 """
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from datetime import datetime
 from math import fsum
@@ -59,15 +60,26 @@ class Cell:
 class Row:
     who: int
     cells: dict = field(default_factory=dict)   # {task key: Cell}
+    official: bool = True                        # False: out of competition
     total: float = 0.0
     minutes: float = 0.0                         # sum over problems that beat the baseline
     rank: int = 0
 
 
 def score_task(subs: list[Sub], split: str, mn: float, sc: float, direction: str,
-               start: datetime) -> dict[int, Cell]:
-    """Each participant's best points on one problem over the given submissions.
-    The time counts only if that submission beats the baseline; between equal points the earlier
+               start: datetime, guests=frozenset()) -> dict[int, Cell]:
+    """Each participant's best points on one problem over the given submissions. The guests are out of
+    competition: each is scored as if no other guest were there, and never changes anyone's points."""
+    official = [s for s in subs if s.who not in guests]
+    rules = (split, mn, sc, direction, start)
+    cells = _cells(official, *rules)
+    for g in {s.who for s in subs} & set(guests):
+        cells[g] = _cells(official + [s for s in subs if s.who == g], *rules)[g]
+    return cells
+
+
+def _cells(subs: list[Sub], split: str, mn: float, sc: float, direction: str, start: datetime) -> dict[int, Cell]:
+    """The time counts only if that submission beats the baseline; between equal points the earlier
     submission wins."""
     best = None
     for s in subs:
@@ -87,14 +99,14 @@ def score_task(subs: list[Sub], split: str, mn: float, sc: float, direction: str
 
 
 def rank(rows: list[Row]) -> list[Row]:
-    """Total points, highest first; then less time. Rows still equal share a rank (1, 1, 3).
+    """Total points, highest first; then less time. Rows still equal share a rank (1, 1, 3). A row out
+    of competition gets the rank it would have had, and takes nobody's.
     Full precision: fsum is exact whatever the order, so equal results give equal totals."""
     for r in rows:
         r.total = fsum(c.points for c in r.cells.values())
         r.minutes = fsum(c.minutes for c in r.cells.values() if c.minutes is not None)
-    rows.sort(key=lambda r: (-r.total, r.minutes))
-    for i, r in enumerate(rows):
-        prev = rows[i - 1] if i else None
-        same = prev and (prev.total, prev.minutes) == (r.total, r.minutes)
-        r.rank = prev.rank if same else i + 1
+    rows.sort(key=lambda r: (-r.total, r.minutes, not r.official))
+    official = [(-r.total, r.minutes) for r in rows if r.official]
+    for r in rows:
+        r.rank = 1 + bisect_left(official, (-r.total, r.minutes))
     return rows

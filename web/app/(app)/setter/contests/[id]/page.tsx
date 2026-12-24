@@ -24,7 +24,7 @@ import {
   submissions,
 } from "@/lib/play";
 import { requireSetter } from "@/lib/setter";
-import { deleteContest, reinstate } from "../actions";
+import { deleteContest, reinstate, setOfficial } from "../actions";
 import { choices, contestValues, participants, people } from "../data";
 import { Disqualify } from "../disqualify";
 import { ContestForm } from "../form";
@@ -112,7 +112,10 @@ async function Manage({ params, searchParams }: Props) {
         </span>
       </Head>
       {at === "upcoming" ? (
-        settings
+        <>
+          {settings}
+          <Participants c={c} />
+        </>
       ) : (
         <>
           <Figures
@@ -198,7 +201,7 @@ async function Participants({ c }: { c: Contest }) {
   return (
     <Section
       title={c.kind === "team" ? "Teams" : "Participants"}
-      meta="A disqualified one leaves the ranking and can’t submit; you can undo it"
+      meta="Out of competition: scored and shown with a *, without a place. Disqualified: hidden, and can’t submit"
     >
       <table className="table fold num">
         <thead>
@@ -208,7 +211,7 @@ async function Participants({ c }: { c: Contest }) {
             <th scope="col" className="num">
               Submissions
             </th>
-            <th scope="col" style={{ width: "24rem" }}>
+            <th scope="col" style={{ width: "19rem" }}>
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -218,18 +221,21 @@ async function Participants({ c }: { c: Contest }) {
             <tr key={x.id}>
               <td data-m="main">
                 {x.name}
+                {x.real_name && <span className="sub">{x.real_name}</span>}
                 {x.members && (
                   <span className="sub">{x.members.join(", ")}</span>
                 )}
               </td>
-              <td data-m={x.reason ? "wide" : undefined}>
+              <td data-m={x.reason || !x.official ? "wide" : undefined}>
                 {x.reason ? (
                   <>
                     <Status tone="bad">Disqualified</Status>
                     <span className="sub">{x.reason}</span>
                   </>
-                ) : (
+                ) : x.official ? (
                   <Status>In the ranking</Status>
+                ) : (
+                  <Status tone="warn">Out of competition</Status>
                 )}
               </td>
               <td className="num" data-m="value">
@@ -245,10 +251,19 @@ async function Participants({ c }: { c: Contest }) {
                     className="button plain small"
                   />
                 ) : (
-                  // The API disqualifies participants, and that takes a submission.
-                  x.sent > 0 && (
+                  <span className="row" style={{ justifyContent: "flex-end" }}>
+                    {!x.setter && (
+                      <ActionButton
+                        action={setOfficial.bind(null, c.id, x.id, !x.official)}
+                        label={
+                          x.official ? "Out of competition" : "Count officially"
+                        }
+                        busy="Saving…"
+                        className="button plain small"
+                      />
+                    )}
                     <Disqualify contest={c.id} id={x.id} name={x.name} />
-                  )
+                  </span>
                 )}
               </td>
             </tr>

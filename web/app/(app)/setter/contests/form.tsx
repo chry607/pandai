@@ -2,11 +2,11 @@
 import { X } from "lucide-react";
 import { useId, useState } from "react";
 import { Label, Tick } from "@/components/motion";
+import { type Choice, PickList } from "@/components/pick-list";
 import { useForm } from "@/components/use-form";
 import { saveContest } from "./actions";
 import { TEAM_SIZE } from "./rules";
 
-export type Choice = { id: string; title: string; note: string };
 export type Person = { id: string; name: string };
 type TeamValue = { name: string; members: string[] };
 
@@ -20,14 +20,13 @@ export type ContestValues = {
   minutes: number;
   freeze: number | null;
   kind: "individual" | "team";
+  rated: boolean;
   capCpu: number;
   capGpu: number;
   /** In contest order. */
   problems: string[];
   teams: TeamValue[];
 };
-
-const letter = (i: number) => String.fromCharCode(65 + i);
 
 export function ContestForm({
   values,
@@ -45,16 +44,10 @@ export function ContestForm({
   stage: "new" | "upcoming" | "running" | "over";
 }) {
   const { result, pending, onSubmit } = useForm(saveContest);
-  const [picked, setPicked] = useState(values.problems);
   const [kind, setKind] = useState(values.kind);
   const [teams, setTeams] = useState(values.teams);
   const id = useId();
   const started = stage === "running" || stage === "over";
-  // Chosen problems first, in contest order, then the rest.
-  const ordered = [
-    ...picked.flatMap((p) => choices.find((c) => c.id === p) ?? []),
-    ...choices.filter((c) => !picked.includes(c.id)),
-  ];
   const idle = stage === "new" ? "Create the contest" : "Save changes";
 
   return (
@@ -108,37 +101,11 @@ export function ContestForm({
                 Publish a new one first.
               </p>
             ) : (
-              <ul className="choices">
-                {ordered.map((c) => {
-                  const at = picked.indexOf(c.id);
-                  return (
-                    <li key={c.id}>
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          name="problem"
-                          value={c.id}
-                          checked={at >= 0}
-                          onChange={(e) =>
-                            setPicked((p) =>
-                              e.target.checked
-                                ? [...p, c.id]
-                                : p.filter((x) => x !== c.id),
-                            )
-                          }
-                        />
-                        <span className="choice-letter">
-                          {at >= 0 && letter(at)}
-                        </span>
-                        <span>
-                          {c.title}
-                          <span className="sub">{c.note}</span>
-                        </span>
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
+              <PickList
+                choices={choices}
+                first={values.problems}
+                mark={(i) => String.fromCharCode(65 + i)}
+              />
             )}
           </fieldset>
           <fieldset className="form">
@@ -157,8 +124,22 @@ export function ContestForm({
                 </label>
               ))}
             </div>
-            {kind === "team" && (
+            {kind === "team" ? (
               <Teams teams={teams} onChange={setTeams} people={people} />
+            ) : (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  name="rated"
+                  defaultChecked={values.rated}
+                />
+                <span>
+                  The result counts for ratings
+                  <span className="sub">
+                    Fixed once the contest starts, so nobody finds out later.
+                  </span>
+                </span>
+              </label>
             )}
             <input type="hidden" name="teams" value={JSON.stringify(teams)} />
           </fieldset>

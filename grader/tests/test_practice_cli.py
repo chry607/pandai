@@ -1,4 +1,4 @@
-"""`icaic get / test / evaluate / submit` end to end, against a small fake of the API and storage."""
+"""`pandai get / test / submit` end to end, against a small fake of the API and storage."""
 import hashlib
 import http.server
 import io
@@ -31,6 +31,7 @@ class Platform(http.server.ThreadingHTTPServer):
     def __init__(self, tmp: Path):
         super().__init__(("127.0.0.1", 0), Handler)
         self.version, self.not_ready, self.log, self.uploads = "0" * 16, 0, [], {}
+        self.role, self.in_contest, self.interactive = "student", False, False
         self.base = f"http://127.0.0.1:{self.server_address[1]}"
         kit.zip_kit(kit.build_kit(TASK, tmp / "kit" / "tabular-demo", self.version), tmp / "kit.zip")
         self.kit = (tmp / "kit.zip").read_bytes()
@@ -63,10 +64,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(s.kit)
         if self.path == "/inputs.zip":
             return self.answer(s.inputs)
+        if self.path == "/me":
+            return self.answer({"role": s.role})
+        if self.path == "/tasks":                      # a student doesn't see a problem that is in a contest
+            shown = s.role != "student" or not s.in_contest
+            return self.answer({"tasks": [{"id": "tabular-demo", "version": s.version, "interactive": s.interactive}] * shown})
         if self.path == "/tasks/tabular-demo":
             spec = taskpkg.load_spec(TASK).model_dump()
             return self.answer({"id": "tabular-demo", "title": "Tabular demo", "version": s.version, "spec": spec,
                                 "contest_id": None, "hf_repo": "x/y", "hf_revision": "r", "kit_zip": s.base + "/kit.zip"})
+        if self.path.startswith("/submissions/") and s.interactive:
+            dev = {"verdict": "OK", "raw": s.log[0][1]["dev_score"], "error": None}
+            return self.answer({"status": "done", "kind": "predictions", "verdict": "OK", "splits": {"dev": dev},
+                                "counted": True, "error": None, "wall_s": 1.0})
         if self.path.startswith("/submissions/"):
             with tempfile.TemporaryDirectory() as tmp:
                 z = Path(tmp) / "p.zip"
@@ -104,10 +114,10 @@ def platform(tmp_path):
 def env(platform, tmp_path):
     (tmp_path / "temp").mkdir(exist_ok=True)
     return os.environ | {"PYTHONPATH": f"{ROOT}:{ROOT / 'cli'}", "HOME": str(tmp_path), "TMPDIR": str(tmp_path / "temp"),
-                         "ICAIC_API": platform.base, "ICAIC_TOKEN": "icaic_test", "ICAIC_CONFIG": str(tmp_path / "c.json")}
+                         "PANDAI_API": platform.base, "PANDAI_TOKEN": "icaic_test", "PANDAI_CONFIG": str(tmp_path / "c.json")}
 
 
-def icaic(platform, tmp_path, *args, cwd=None):
+def pandai(platform, tmp_path, *args, cwd=None):
     return subprocess.run([sys.executable, "-m", "icaic_cli.main", *args], cwd=cwd or tmp_path, capture_output=True,
                           text=True, env=env(platform, tmp_path), timeout=120)
 
@@ -115,7 +125,7 @@ def icaic(platform, tmp_path, *args, cwd=None):
 @pytest.fixture
 def folder(platform, tmp_path):
     """A downloaded kit with a working solution in it."""
-    r = icaic(platform, tmp_path, "get", "tabular-demo")
+    r = pandai(platform, tmp_path, "get", "tabular-demo")
     assert r.returncode == 0, r.stderr
     (tmp_path / "tabular-demo" / "solution.py").write_text(GOOD)
     return tmp_path / "tabular-demo"
@@ -126,9 +136,9 @@ def leftovers(tmp_path):
 
 
 def test_get_test_and_evaluate(platform, tmp_path, folder):
-    r = icaic(platform, tmp_path, "test", cwd=folder)
+    r = pandai(platform, tmp_path, "test", cwd=folder)
     assert r.returncode == 0 and "verdict: OK" in r.stdout, r.stdout + r.stderr
-    r = icaic(platform, tmp_path, "evaluate", cwd=folder / "data")          # from anywhere inside the folder
+    r = pandai(platform, tmp_path, "evaluate", cwd=folder / "data")          # from anywhere inside the folder
     assert r.returncode == 0, r.stdout + r.stderr
     from grader import local
     graded = local.run(TASK, TASK / "reference.py").splits["validation"]["raw"]
@@ -136,6 +146,36 @@ def test_get_test_and_evaluate(platform, tmp_path, folder):
     assert "left for this problem: 29" in r.stdout
     _, sent = platform.log[1]
     assert sent["sha256"] == hashlib.sha256(platform.uploads["sub"]).hexdigest() and sent["wall_s"] > 0
+    assert leftovers(tmp_path) == []
+
+
+def test_submit_outside_a_contest_is_practice(platform, tmp_path, folder):
+    r = pandai(platform, tmp_path, "submit", cwd=folder)
+    assert r.returncode == 0 and "this is practice" in r.stdout and "validation     OK" in r.stdout, r.stdout + r.stderr
+    assert platform.log[1][0] == "/tasks/tabular-demo/predictions" and platform.log[1][1]["dev_score"] is None
+    with zipfile.ZipFile(io.BytesIO(platform.uploads["sub"])) as z:                # the file goes along
+        assert sorted(z.namelist()) == ["prevalidation.npz", "solution.py", "validation.npz"]
+        assert z.read("solution.py") == GOOD.encode()
+
+
+def test_an_interactive_problem_is_scored_here_on_the_public_data(platform, tmp_path, folder):
+    platform.interactive = True
+    data = {p: p.read_bytes() for p in folder.rglob("*") if p.is_file() and p.suffix != ".pyc"}
+    tested = pandai(platform, tmp_path, "test", cwd=folder).stdout
+    r = pandai(platform, tmp_path, "submit", cwd=folder)
+    assert r.returncode == 0, r.stdout + r.stderr
+    path, sent = platform.log[0]
+    assert path == "/tasks/tabular-demo/predictions"                                # never asks for the hidden inputs
+    score = f"{sent['dev_score']:.6f}"
+    assert score in tested and f"dev            OK    {score}" in r.stdout
+    assert platform.uploads["sub"] == GOOD.encode()
+    assert {p: p.read_bytes() for p in data} == data                                # hidden inputs are deleted, these never
+    (folder / "solution.py").write_text(GOOD.replace("def predict", "def predicted"))
+    platform.log.clear()
+    r = pandai(platform, tmp_path, "submit", cwd=folder)
+    assert r.returncode != 0 and "verdict: PE" in r.stdout and platform.log == []
+    platform.version = "1" * 16
+    assert "pandai get tabular-demo" in pandai(platform, tmp_path, "submit", cwd=folder).stderr
     assert leftovers(tmp_path) == []
 
 
@@ -150,13 +190,13 @@ for root, _, files in os.walk(tempfile.gettempdir()):
     found += [os.path.join(root, f) for f in files]
 print("FOUND", found, flush=True)
 """ + GOOD)
-    r = icaic(platform, tmp_path, "evaluate", cwd=folder)
+    r = pandai(platform, tmp_path, "evaluate", cwd=folder)
     assert r.returncode == 0 and "FOUND []" in r.stdout, r.stdout + r.stderr
 
 
 def test_a_failing_solution_uploads_nothing_and_leaves_nothing(platform, tmp_path, folder):
     (folder / "solution.py").write_text(GOOD + "\nraise RuntimeError('oops')\n")
-    r = icaic(platform, tmp_path, "evaluate", cwd=folder)
+    r = pandai(platform, tmp_path, "evaluate", cwd=folder)
     assert r.returncode != 0 and "verdict: RE" in r.stdout and "oops" in r.stdout
     assert platform.uploads == {} and [p for p, _ in platform.log] == ["/tasks/tabular-demo/hidden-inputs-link"]
     assert leftovers(tmp_path) == []
@@ -185,25 +225,27 @@ def test_a_stopped_run_leaves_nothing(platform, tmp_path, folder, how):
         assert len(leftovers(tmp_path)) == 1
         os.killpg(p.pid, signal.SIGKILL)
         (folder / "solution.py").write_text(GOOD)
-        assert icaic(platform, tmp_path, "evaluate", cwd=folder).returncode == 0  # ... but the next run
+        assert pandai(platform, tmp_path, "evaluate", cwd=folder).returncode == 0  # ... but the next run
     assert leftovers(tmp_path) == []
 
 
 def test_an_old_kit_is_refused_and_updated_without_losing_work(platform, tmp_path, folder):
     platform.version = "1" * 16
-    r = icaic(platform, tmp_path, "evaluate", cwd=folder)
-    assert r.returncode != 0 and "icaic get tabular-demo" in r.stderr and platform.uploads == {}
+    r = pandai(platform, tmp_path, "evaluate", cwd=folder)
+    assert r.returncode != 0 and "pandai get tabular-demo" in r.stderr and platform.uploads == {}
     kit.zip_kit(kit.build_kit(TASK, tmp_path / "kit2" / "tabular-demo", platform.version), tmp_path / "kit2.zip")
     platform.kit = (tmp_path / "kit2.zip").read_bytes()
-    r = icaic(platform, tmp_path, "get", "tabular-demo")
+    r = pandai(platform, tmp_path, "get", "tabular-demo")
     assert r.returncode == 0 and "was left alone" in r.stdout, r.stdout + r.stderr
     assert (folder / "solution.py").read_text() == GOOD
-    assert icaic(platform, tmp_path, "evaluate", cwd=folder).returncode == 0
-    assert "up to date" in icaic(platform, tmp_path, "get", "tabular-demo").stdout
+    assert pandai(platform, tmp_path, "evaluate", cwd=folder).returncode == 0
+    assert "up to date" in pandai(platform, tmp_path, "get", "tabular-demo").stdout
 
 
-def test_submit_sends_the_file_as_it_is(platform, tmp_path, folder):
-    r = icaic(platform, tmp_path, "submit", "--no-wait", cwd=folder)
+@pytest.mark.parametrize("role, in_contest", [("student", True), ("coach", False)])  # a coach tests a problem
+def test_the_judge_gets_the_file_as_it_is(platform, tmp_path, folder, role, in_contest):
+    platform.role, platform.in_contest = role, in_contest
+    r = pandai(platform, tmp_path, "submit", "--no-wait", cwd=folder)
     assert r.returncode == 0 and "29 left" in r.stdout, r.stderr
     path, sent = platform.log[0]
     assert path == "/submissions" and sent["task_id"] == "tabular-demo" and sent["contest_id"] is None
@@ -211,7 +253,7 @@ def test_submit_sends_the_file_as_it_is(platform, tmp_path, folder):
 
 
 def test_outside_a_problem_folder(platform, tmp_path):
-    r = icaic(platform, tmp_path, "evaluate")
-    assert r.returncode != 0 and "icaic get" in r.stderr
-    r = icaic(platform, tmp_path, "get", "nope")
+    r = pandai(platform, tmp_path, "evaluate")
+    assert r.returncode != 0 and "pandai get" in r.stderr
+    r = pandai(platform, tmp_path, "get", "nope")
     assert r.returncode != 0 and "nothing here" in r.stderr

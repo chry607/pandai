@@ -57,11 +57,10 @@ def find(split, out_dir):
     return None
 
 
-def pack(out_dir, splits, zip_path):
-    """One zip with each split's outputs. Fixed dates, so equal outputs make an equal file."""
+def pack(out_dir, splits, zip_path, *others):
+    """One zip with each split's outputs, and other files. Fixed dates, so equal files make an equal zip."""
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for split in sorted(splits):
-            p = find(split, out_dir)
+        for p in [*(find(split, out_dir) for split in sorted(splits)), *others]:
             info = zipfile.ZipInfo(p.name, date_time=(2000, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, p.read_bytes())

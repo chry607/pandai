@@ -41,7 +41,7 @@ export const requireAdmin = cache(async (): Promise<Admin> => {
   };
 });
 
-/** Modal's own hard stop per month (PLAN.md §12), and the point where the API stops grading mocks. */
+/** Modal's own hard stop per month (PLAN.md §13), and the point where the API stops grading mocks. */
 export const MODAL_BUDGET_USD = 30;
 export const MODAL_GUARD_USD = Number(process.env.MODAL_BUDGET_GUARD ?? 29); // api/quotas.py
 /** The Neon project behind this site (web/.neon). */

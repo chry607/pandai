@@ -1,11 +1,11 @@
-This folder was made by `icaic task new`. It is an example (binary classification on a CSV) that
+This folder was made by `pandai task new`. It is an example (binary classification on a CSV) that
 you replace with your own task. The contract and the workflow are in the guide for problem setters:
-https://github.com/chry607/pandai/blob/main/docs/coach.md
+https://pandai-alpha.vercel.app/syllabus/coach
 
-Still to add before `icaic task test` passes:
+Still to add before `pandai task test` passes:
 
     data/public/                 training data students download (here: train.csv)
-    data/public/dev/inputs/      a labelled dev split, for `icaic test`
+    data/public/dev/inputs/      a labelled dev split, for `pandai test`
     data/public/dev/labels/
     data/private/{prevalidation,validation,test}/{inputs,labels}/
 

@@ -1,24 +1,31 @@
-# The `icaic` CLI (cli/) with the grader core it runs locally (grader/).
-#   pip install "icaic[contest] @ https://github.com/chry607/pandai/archive/refs/heads/main.tar.gz"
+# The `pandai` CLI (cli/) with the grader core it runs locally (grader/).
+#   pip install "pandai[contest] @ https://github.com/chry607/pandai/archive/refs/heads/main.tar.gz"
 [build-system]
 requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "icaic"
+name = "pandai"
 version = "0.1.0"
 description = "ICAIC practice platform: practise, submit, and write tasks"
-requires-python = ">=3.12"  # numpy 2.5 needs 3.12; the judge runs 3.13
+requires-python = ">=3.12,<3.14"  # the judge runs 3.13; numpy 2.5 needs 3.12, gensim has no build for 3.14
 dependencies = ["numpy>=2", "pyyaml>=6", "pydantic>=2"]
 
 [project.optional-dependencies]
 # Must equal grader/image.py PINS (checked by grader/tests/test_cli.py): local grading uses
 # the same package versions as the judge.
-contest = ["numpy==2.5.5", "pandas==3.1.2", "scipy==1.18.1", "scikit-learn==1.10.0",
-           "torch==2.16.0", "torchvision==0.29.2"]
+contest = ["torch==2.14.1", "torchvision==0.29.2", "torchaudio==2.11.1", "transformers==5.17.0",
+           "accelerate==1.15.0", "peft==0.21.3", "trl==1.13.0", "scikit-learn==1.9.1",
+           "xgboost==3.4.1", "lightgbm==4.7.0", "catboost==1.2.10", "sentence-transformers==6.0.1",
+           "datasets==5.0.1", "evaluate==0.4.6", "spacy==3.8.21", "nltk==3.10.4", "gensim==4.4.0",
+           "gymnasium==1.4.0", "numpy==2.5.5", "pandas==3.0.6", "scipy==1.18.1", "polars==1.44.2",
+           "pyarrow==25.0.1", "h5py==3.16.0", "opencv-python-headless==5.0.0.93", "pillow==12.3.0",
+           "scikit-image==0.26.0", "albumentations==2.0.8", "matplotlib==3.11.2", "seaborn==0.13.2",
+           "plotly==7.1.0", "tqdm==4.70.2", "joblib==1.6.0", "tensorboard==2.21.0",
+           "pytorch-lightning==2.6.6", "pydantic==2.13.5", "pyyaml==6.0.5"]
 
 [project.scripts]
-icaic = "icaic_cli.main:main"
+pandai = "icaic_cli.main:main"
 
 [tool.setuptools]
 packages = ["grader", "grader.sandbox", "icaic_cli"]

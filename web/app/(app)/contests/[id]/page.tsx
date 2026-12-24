@@ -2,13 +2,18 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ViewTransition } from "react";
 import { Finals } from "@/components/finals";
+import { PackageDocs } from "@/components/package-docs";
 import { Facts, Section } from "@/components/page";
 import { ProblemBody } from "@/components/problem";
 import { ProblemPicker } from "@/components/running";
 import { SubmissionList, when } from "@/components/submissions";
 import { SubmitForm } from "@/components/submit-form";
 import { Tab } from "@/components/tab";
+import { ThreadList } from "@/components/threads";
+import { Who } from "@/components/who";
 import { fmtScore, fmtStamp, fmtTime } from "@/lib/format";
+import { threads } from "@/lib/forum";
+import { entrants } from "@/lib/people";
 import {
   type Contest,
   contest,
@@ -18,7 +23,7 @@ import {
   phase,
   submissions,
 } from "@/lib/play";
-import { requireUser } from "@/lib/user";
+import { requireUser, type User } from "@/lib/user";
 
 type Props = PageProps<"/contests/[id]">;
 
@@ -36,7 +41,8 @@ async function Arena({ params, searchParams }: Props) {
   if (!c) notFound();
   const at = phase(c);
   const who = await entry(me, c);
-  if (at === "upcoming" && !me.isSetter) return <Before c={c} who={who} />;
+  if (at === "upcoming" && !me.isSetter)
+    return <Before me={me} c={c} who={who} />;
 
   const problems = await contestProblems(me, c);
   const sp = await searchParams;
@@ -48,7 +54,11 @@ async function Arena({ params, searchParams }: Props) {
         They show here once a problem setter adds them.
       </p>
     );
-  const mine = await submissions(me, { taskId: p.id, contestId: c.id });
+  const over = at === "ended" || at === "final";
+  const [mine, talk] = await Promise.all([
+    submissions(me, { taskId: p.id, contestId: c.id }),
+    over ? threads(me, { contest: c.id }) : [],
+  ]);
   const canSubmit =
     at === "running" && who.who !== null && who.disqualified === null;
   return (
@@ -127,29 +137,66 @@ async function Arena({ params, searchParams }: Props) {
           </ProblemBody>
         </div>
       </ViewTransition>
+      {over && (
+        <Section
+          title="Discussion"
+          meta={
+            <Link
+              href={`/forum/new?contest=${c.id}`}
+              className="link"
+              transitionTypes={["forward"]}
+            >
+              New thread
+            </Link>
+          }
+        >
+          {talk.length === 0 ? (
+            <p className="muted">
+              Nobody has written about this contest yet. What worked for you?
+            </p>
+          ) : (
+            <ThreadList rows={talk} about={false} />
+          )}
+        </Section>
+      )}
     </>
   );
 }
 
-/** Before the start: what to know, and who is on my team. */
-function Before({ c, who }: { c: Contest; who: Entry }) {
+/** Before the start: what to know, and who is coming or on my team. */
+async function Before({ me, c, who }: { me: User; c: Contest; who: Entry }) {
+  const coming = c.kind === "individual" ? await entrants(me, c.id) : [];
   return (
     <div className="split">
-      <Section title="What to expect">
-        <div className="stack" style={{ gap: 14 }}>
-          {c.description && (
-            <p className="lede" style={{ whiteSpace: "pre-wrap" }}>
-              {c.description}
+      <div className="stack" style={{ gap: 40 }}>
+        <Section title="What to expect">
+          <div className="stack" style={{ gap: 14 }}>
+            {c.description && (
+              <p className="lede" style={{ whiteSpace: "pre-wrap" }}>
+                {c.description}
+              </p>
+            )}
+            <p className="lede">
+              The problems open here when the clock reaches zero. The judge runs
+              each file you send and shows its validation score right away.
+              Before the end, pick up to two submissions per problem as your
+              finals: only those are scored on the hidden test data.
             </p>
-          )}
-          <p className="lede">
-            The problems open here when the clock reaches zero. The judge runs
-            each file you send and shows its validation score right away. Before
-            the end, pick up to two submissions per problem as your finals: only
-            those are scored on the hidden test data.
-          </p>
-        </div>
-      </Section>
+          </div>
+        </Section>
+        {coming.length > 0 && (
+          <Section title="Registered" meta={coming.length}>
+            <ul className="names">
+              {coming.map((p) => (
+                <li key={p.id}>
+                  {!p.official && <abbr title="Out of competition">*</abbr>}
+                  <Who p={p} />
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+      </div>
       <aside className="stack">
         {c.kind === "team" && (
           <Section title={who.team ?? "Your team"} panel>
@@ -175,9 +222,21 @@ function Before({ c, who }: { c: Contest; who: Entry }) {
               ["Leaderboard freeze", c.freeze_at && fmtTime(c.freeze_at)],
               ["Submissions, CPU problem", c.cap_cpu],
               ["Submissions, GPU problem", c.cap_gpu],
+              [
+                "Rating",
+                c.kind === "individual" &&
+                  (c.rated ? "Counts" : "Doesn’t count"),
+              ],
             ]}
           />
+          <p style={{ marginTop: 14 }}>
+            {/* A file, not a page: next/link would try to render it. */}
+            <a href={`/contests/${c.id}/calendar`} className="link small">
+              Add it to your calendar
+            </a>
+          </p>
         </Section>
+        <PackageDocs />
       </aside>
     </div>
   );

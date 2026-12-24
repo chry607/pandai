@@ -5,13 +5,14 @@ import { Suspense } from "react";
 import { startReplay } from "@/app/(app)/actions";
 import { ActionButton } from "@/components/action-button";
 import { Clock, Sky } from "@/components/clock";
+import { EntryNote } from "@/components/entry";
 import { Bones, Head, Page } from "@/components/page";
 import { PhaseWord, schedule, shape } from "@/components/phase";
 import { Refresh } from "@/components/refresh";
 import { Status } from "@/components/status";
 import { marks } from "@/components/submissions";
 import { Tabs } from "@/components/tabs";
-import { fmtLength, fmtStamp } from "@/lib/format";
+import { fmtLength, fmtStamp, fmtTime } from "@/lib/format";
 import {
   canReplay,
   clarifications,
@@ -78,6 +79,7 @@ async function Top({ params }: { params: Props["params"] }) {
   const count = me.isSetter
     ? questions.filter((q) => !q.answered_at).length
     : questions.filter((q) => q.answered_at).length;
+  const told = questions.filter((q) => q.question === null);
 
   return (
     <div className="contest-head">
@@ -126,6 +128,28 @@ async function Top({ params }: { params: Props["params"] }) {
           marks={marks(shown)}
         />
       )}
+      {(at === "upcoming" || at === "running") && told.length > 0 && (
+        <p className="note told">
+          <strong>
+            Announcement,{" "}
+            {started ? fmtTime(told[0].asked_at) : fmtStamp(told[0].asked_at)}
+          </strong>
+          {told[0].task_title && `${told[0].task_title}: `}
+          {told[0].answer}
+          {told.length > 1 && (
+            <>
+              {" "}
+              <Link href={`/contests/${c.id}/questions`} className="link">
+                {told.length - 1} earlier
+              </Link>
+            </>
+          )}
+        </p>
+      )}
+      {(at === "upcoming" || at === "running") &&
+        c.kind === "individual" &&
+        !who.fixed &&
+        !who.disqualified && <EntryNote me={me} c={c} who={who} />}
       {(again || canReplay(c, problems)) && (
         <ReplayNote c={c} again={again} on={on !== undefined}>
           {canReplay(c, problems) && (
@@ -159,7 +183,7 @@ async function Top({ params }: { params: Props["params"] }) {
           <Refresh every={10_000} />
         </p>
       )}
-      {(started || me.isSetter) && (
+      {(started || me.isSetter || told.length > 0) && (
         <Tabs
           label={c.title}
           items={[

@@ -1,6 +1,6 @@
 """The task package: task.yaml schema, package checks and the content version.
 
-Layout (docs/coach.md):
+Layout (web/content/guides/coach.md):
   task.yaml  statement.md  grader.py  starter/<entry>  baseline.<ext>  reference.<ext>
   data/public/                 training data, plus a labelled dev split in dev/{inputs,labels}
   data/private/<split>/{inputs,labels}/   for every split in SPLITS
@@ -31,8 +31,8 @@ class TaskSpec(BaseModel):
     gpu: bool = False
     test_visibility: Literal["hidden", "after_submission", "after_date"] = "after_date"
     entry: Literal["solution.py", "solution.ipynb"] = "solution.py"
-    # The hidden input is the answer (an environment the agent explores): practice stays on the
-    # public dev split, the platform never hands the inputs out, and no contest can use the task.
+    # The hidden input is the answer (an environment the agent explores). The judge keeps it in a process of
+    # its own (sandbox/harness.py). It is never handed out: practice stays on the public dev split.
     interactive: bool = False
 
     @field_validator("id")

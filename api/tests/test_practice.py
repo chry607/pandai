@@ -1,4 +1,6 @@
 """Practice: hidden inputs go out, predictions come back, labels never do; and publishing."""
+import json
+
 import psycopg
 import pytest
 
@@ -22,6 +24,29 @@ def test_practice_from_download_to_leaderboard(world):
     rows = ben.get("/tasks/tab/leaderboard").json()["rows"]
     assert [(x["name"], x["rank"], x["raw"], round(x["points"], 4), x["me"]) for x in rows] == [("ana", 1, 0.85, 79.3651, False)]
     assert world.sql("select count(*) as n from input_downloads where user_id = %s", ana.id)[0]["n"] == 2
+
+
+def test_a_problem_is_cleared_at_the_reference_mark(world):
+    """90% of the way from the baseline (0.6) to the reference (0.95): 0.915."""
+    ana, ben, cat = (world.user(n) for n in ("ana", "ben", "cat"))
+    cleared = lambda: {(r["user_id"], r["task_id"]) for r in world.sql("select user_id, task_id from cleared")}  # noqa: E731
+    world.task("up")
+    world.task("down", minimum=10.0, sc=5.0, direction="lower")       # lower is better: 5.5
+    for person, task, raw in ((ana, "up", 0.92), (ben, "up", 0.91), (ana, "down", 5.6), (ben, "down", 5.4)):
+        sid = person.practise(task).json()["id"]
+        world.finish(sid, validation=raw)
+        person.get(f"/submissions/{sid}")
+    assert cleared() == {(ana.id, "up"), (ben.id, "down")}
+
+    cid = world.contest(world.task("mock", opened=False), kind="team")
+    world.team(cid, "Red", ana, cat)
+    sid = ana.submit("mock", cid)
+    world.finish(sid, validation=0.95)
+    ana.get(f"/submissions/{sid}")
+    assert len(cleared()) == 2                                        # not while the contest is on
+    world.end(cid)
+    ana.get(f"/contests/{cid}/leaderboard")                           # makes it final
+    assert cleared() >= {(ana.id, "mock"), (cat.id, "mock")} and (ben.id, "mock") not in cleared()
 
 
 def test_practising_a_problem_takes_it_out_of_contests(world):
@@ -76,19 +101,57 @@ def test_an_unopened_problem_does_not_exist_for_students(world):
     assert ana.get("/tasks").json()["tasks"] == []
     assert ana.get("/tasks/tab").status_code == ana.post("/tasks/tab/hidden-inputs-link").status_code == 404
     r = coach.get("/tasks/tab")  # they see it, but the kit on Hugging Face is still private
-    assert r.status_code == 409 and "icaic task kit" in r.json()["detail"] and not world.modal.named("release_kit")
+    assert r.status_code == 409 and "pandai task kit" in r.json()["detail"] and not world.modal.named("release_kit")
     assert ana.post("/admin/tasks/tab/open").status_code == 403
     assert coach.post("/admin/tasks/tab/open").status_code == 200
     assert [c.args for c in world.modal.named("release_kit")] == [("tab",)]
     assert [t["id"] for t in ana.get("/tasks").json()["tasks"]] == ["tab"]
 
 
-def test_interactive_problems_are_scored_at_home_only(world):
+def test_an_interactive_problem_never_gives_its_hidden_data_away(world):
     tv = world.task("fog", interactive=True)
     r = world.user("ana").post("/tasks/fog/hidden-inputs-link")
-    assert r.status_code == 409 and "icaic test" in r.json()["detail"]
-    with pytest.raises(psycopg.errors.CheckViolation, match="interactive"):
-        world.contest(tv)
+    assert r.status_code == 409 and "pandai submit" in r.json()["detail"]
+    world.contest(tv, start="1 hour", end="2 hours")  # which is why a contest can still have it
+
+
+def test_an_interactive_problem_takes_the_file_with_its_score(world):
+    world.task("fog", interactive=True)
+    ana, ben, coach = world.user("ana"), world.user("ben"), world.user("coach", "coach")
+    version = ana.get("/tasks").json()["tasks"][0]["version"]
+    body = {"version": version, "size_bytes": 5, "sha256": "a" * 64, "wall_s": 1.4, "dev_score": 0.45305}
+    for wrong, status in (({"dev_score": None}, 409), ({"version": "0" * 16}, 409), ({"size_bytes": 11 * 2**20}, 413)):
+        assert ana.post("/tasks/fog/predictions", body | wrong).status_code == status
+    infinite = json.dumps(body).replace("0.45305", "1e999")
+    assert world.client.post("/tasks/fog/predictions", headers=ana.headers, content=infinite).status_code == 422
+
+    slot = ana.post("/tasks/fog/predictions", body).json()
+    sid, key = slot["id"], f"submissions/{slot['id']}/solution.py"
+    assert (slot["upload_url"], slot["left"]) == (f"put:{key}", 29)
+    assert ana.post(f"/submissions/{sid}/submit").status_code == 409                  # nothing was uploaded yet
+    assert ana.get("/submissions").json()["submissions"] == []
+    world.bucket.files[key] = b"x = 1"
+    assert ana.post(f"/submissions/{sid}/submit").json()["status"] == "done"
+    assert world.modal.calls == []                                                    # the judge has no part in it
+    got = ana.get(f"/submissions/{sid}").json()
+    assert (got["kind"], got["verdict"], got["filename"], got["wall_s"]) == ("predictions", "OK", "solution.py", 1.4)
+    assert got["splits"] == {"dev": {"verdict": "OK", "raw": 0.45305, "error": None}}
+    assert coach.get(f"/submissions/{sid}/file").json()["url"] == f"get:{key}"
+    assert ben.get(f"/submissions/{sid}").status_code == ben.get(f"/submissions/{sid}/file").status_code == 404
+    assert coach.post(f"/admin/submissions/{sid}/rejudge").status_code == 409
+    assert "already submitted" in ana.post("/tasks/fog/predictions", body).json()["detail"]
+    assert ben.get("/tasks/fog/leaderboard").json()["rows"] == []                     # nobody can check that score
+    with pytest.raises(psycopg.errors.CheckViolation, match="practised on fog"):      # Ana knows the problem now
+        world.contest(world.sql("select max(id) as id from task_versions")[0]["id"], start="1 hour", end="2 hours")
+
+
+def test_nobody_scores_themselves_where_the_judge_can(world):
+    world.task("tab")
+    ana = world.user("ana")
+    version = ana.post("/tasks/tab/hidden-inputs-link").json()["version"]
+    body = {"version": version, "size_bytes": 7, "sha256": "0" * 64}
+    assert ana.post("/tasks/tab/predictions", body | {"dev_score": 1.0}).status_code == 409
+    assert ana.post("/tasks/tab/predictions", body).status_code == 200
 
 
 def test_predictions_need_the_hidden_inputs_of_that_version(world):

@@ -1,41 +1,37 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ActionButton } from "@/components/action-button";
 import { Command } from "@/components/motion";
 import { Head, Page, Section, Waiting } from "@/components/page";
 import { Status } from "@/components/status";
 import { pool } from "@/lib/db";
 import { fmtAgo, fmtStamp } from "@/lib/format";
+import { INSTALL, LOGIN } from "@/lib/site";
 import { requireUser } from "@/lib/user";
 import { revokeToken } from "./actions";
 import { NewTokenForm } from "./form";
 
 export const metadata: Metadata = { title: "Command line" };
 
-const INSTALL =
-  'pip install "icaic[contest] @ https://github.com/chry607/pandai/archive/refs/heads/main.tar.gz"';
-
 export default function TokensPage() {
   return (
     <Page>
       <Head title="Command line">
-        The icaic command gets problems, runs your solution on your computer and
-        sends the results here. Every command and verdict is in the{" "}
-        <a
-          href="https://github.com/chry607/pandai/blob/main/docs/students.md"
-          target="_blank"
-          rel="noreferrer"
-          className="link"
-        >
-          student guide
-        </a>
+        The pandai command gets problems, runs your solution on your computer
+        and sends the results here. Every command and verdict is explained in{" "}
+        <Link href="/syllabus/students" className="link">
+          Using PandAI
+        </Link>
         .
       </Head>
       <Section title="Set up a computer" panel>
         <ol className="stack steps" style={{ gap: 20 }}>
           <li>
             <p>
-              Install it with Python 3.12 or newer, in the environment you train
-              models in.
+              Install it with Python 3.13, in the environment you train models
+              in. The contest&apos;s packages come with it, and a solution can
+              use no others. For an environment made with uv, type uv pip
+              instead of pip.
             </p>
             <Command>{INSTALL}</Command>
           </li>
@@ -45,9 +41,13 @@ export default function TokensPage() {
           </li>
           <li>
             <p>Sign in, and paste the token when it asks.</p>
-            <Command>icaic login</Command>
+            <Command>{LOGIN}</Command>
           </li>
         </ol>
+        <p style={{ margin: "26px 0 8px" }}>
+          Installed already? This brings it up to date.
+        </p>
+        <Command>pandai --update</Command>
       </Section>
       <Waiting>
         <Tokens />
@@ -126,7 +126,7 @@ async function Tokens() {
                       label="Revoke"
                       busy="Revoking…"
                       className="button plain small"
-                      confirm={`Revoke the token “${t.name}”? The icaic command on that computer stops working.`}
+                      confirm={`Revoke the token “${t.name}”? The pandai command on that computer stops working.`}
                     />
                   )}
                 </td>

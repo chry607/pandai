@@ -1,4 +1,6 @@
 """The coach's side: packing/unpacking a task package and the CLI's local commands."""
+import json
+import re
 import stat
 import subprocess
 import sys
@@ -14,9 +16,12 @@ from grader.tests import TASK, needs_data
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_contest_extra_matches_image_pins():
+def test_students_install_the_judges_packages():
     extra = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["optional-dependencies"]["contest"]
-    assert extra == image.PINS
+    exported = (ROOT / "env" / "requirements-contest.txt").read_text()  # python -m grader.image --export
+    assert extra == image.PINS == [line for line in exported.splitlines() if "==" in line]
+    page = (ROOT / "web" / "content" / "guides" / "packages.md").read_text()  # the website's list
+    assert image.PINS == [f"{name}=={version}" for name, version in re.findall(r"^\| \[(.+?)\].*?\| (.+?) \|", page, re.M)]
 
 
 @needs_data
@@ -133,7 +138,58 @@ def test_the_kit_for_a_blind_solve_works_and_holds_nothing_hidden(tmp_path):
     assert r.returncode == 0 and "verdict: OK" in r.stdout, r.stdout + r.stderr
 
 
+ARCHIVE = "https://example.invalid/dev.tar.gz"
+
+
+@pytest.fixture
+def installed(monkeypatch):
+    """pandai as somebody installed it; returns the commands an update runs."""
+    from types import SimpleNamespace
+
+    monkeypatch.syspath_prepend(ROOT / "cli")
+    from icaic_cli import update
+
+    def make(tool, *, origin=None, versions=None):
+        files = {"INSTALLER": tool + "\n", "direct_url.json": json.dumps(origin or {"url": ARCHIVE, "archive_info": {}})}
+        have = dict(pin.split("==") for pin in image.PINS) | (versions or {})
+        ran = []
+        monkeypatch.setattr(update.metadata, "distribution", lambda _: SimpleNamespace(read_text=files.get))
+        monkeypatch.setattr(update.metadata, "version", have.get)
+        monkeypatch.setattr(update.shutil, "which", lambda name: "/bin/" + name)
+        monkeypatch.setattr(update.subprocess, "run", lambda cmd: ran.append(cmd) or SimpleNamespace(returncode=0))
+        return ran, update
+    return make
+
+
+def test_update_brings_pandai_and_the_judges_packages(installed):
+    ran, update = installed("uv", versions={"torch": image.PINS[0].split("==")[1] + "+cu130"})  # PyTorch's own index
+    update.update()
+    assert ran == [["uv", "pip", "install", "--python", sys.executable, "--reinstall-package", "pandai",
+                    f"pandai[contest] @ {ARCHIVE}"]]
+    ran, _ = installed("pip")
+    update.update()
+    pip = [sys.executable, "-m", "pip", "install"]
+    assert ran == [[*pip, "--force-reinstall", "--no-deps", f"pandai @ {ARCHIVE}"], [*pip, f"pandai[contest] @ {ARCHIVE}"]]
+
+
+def test_update_leaves_versions_somebody_chose_alone(installed, capsys):
+    ran, update = installed("uv", versions={"torch": "2.10.0"})
+    update.update()
+    assert ran[0][-1] == f"pandai @ {ARCHIVE}" and len(ran) == 1
+    assert f'"pandai[contest] @ {ARCHIVE}"' in capsys.readouterr().out                 # how to get the judge's
+
+
+def test_update_runs_nothing_where_it_can_not(installed, monkeypatch, capsys):
+    ran, update = installed("uv", origin={"url": "file:///work/pandai", "dir_info": {"editable": True}})
+    with pytest.raises(SystemExit, match="git pull"):
+        update.update()
+    installed("pip")
+    monkeypatch.setattr(update.os, "name", "nt")                                      # pandai.exe is in use there
+    update.update()
+    assert ran == [] and "--force-reinstall" in capsys.readouterr().out
+
+
 @needs_data
 def test_publish_needs_login(tmp_path):
     r = cli("task", "publish", str(TASK), cwd=tmp_path)
-    assert r.returncode != 0 and "icaic login" in r.stderr
+    assert r.returncode != 0 and "pandai login" in r.stderr

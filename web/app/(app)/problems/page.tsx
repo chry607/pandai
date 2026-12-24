@@ -1,29 +1,33 @@
 import type { Metadata } from "next";
 import { Head, Page, Waiting } from "@/components/page";
-import { PracticeTable } from "@/components/practice-table";
-import { plural } from "@/lib/format";
+import { PracticeHead, PracticeRow } from "@/components/practice-table";
 import { problems } from "@/lib/play";
+import { TOPICS } from "@/lib/syllabus";
 import { requireUser } from "@/lib/user";
+import { ProblemFilter } from "./filter";
 
 export const metadata: Metadata = { title: "Problems" };
 
-export default function ProblemsPage() {
+export default function ProblemsPage(props: PageProps<"/problems">) {
   return (
     <Page>
       <Head title="Problems">
         Practise on your own computer: the hidden inputs come to you, your
-        outputs go to the judge for a score.
+        outputs go to the judge for a score. Reach the reference mark and a
+        problem is cleared.
       </Head>
       <Waiting>
-        <List />
+        <List {...props} />
       </Waiting>
     </Page>
   );
 }
 
-async function List() {
+async function List({ searchParams }: PageProps<"/problems">) {
   const me = await requireUser();
-  const rows = await problems(me);
+  const [rows, sp] = await Promise.all([problems(me), searchParams]);
+  const topic =
+    typeof sp.topic === "string" && TOPICS.has(sp.topic) ? sp.topic : "";
   if (rows.length === 0)
     return (
       <p className="empty">
@@ -32,15 +36,21 @@ async function List() {
         them is final.
       </p>
     );
-  const tried = rows.filter((p) => p.runs > 0).length;
   return (
-    <section aria-label="Problems" className="section">
-      <div className="section-head">
-        <p className="meta">
-          {plural(rows.length, "problem")}, {tried} tried
-        </p>
-      </div>
-      <PracticeTable rows={rows} setter={me.isSetter} />
-    </section>
+    <ProblemFilter
+      key={topic}
+      topic={topic}
+      head={<PracticeHead setter={me.isSetter} />}
+      items={rows.map((p) => ({
+        id: p.id,
+        title: p.title,
+        topics: p.topics,
+        difficulty: p.difficulty,
+        runs: p.runs,
+        cleared: p.cleared,
+        saved: p.saved,
+        row: <PracticeRow key={p.id} p={p} setter={me.isSetter} />,
+      }))}
+    />
   );
 }

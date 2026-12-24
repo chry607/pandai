@@ -1,5 +1,6 @@
 """Harness + verdicts + package checks, run locally against tasks/tabular-demo."""
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -9,9 +10,9 @@ import zipfile
 import numpy as np
 import pytest
 
-from grader import kit, local, taskpkg, verdicts
+from grader import image, kit, local, taskpkg, verdicts
 from grader.sandbox import outputs_io
-from grader.tests import TASK, needs_data
+from grader.tests import TASK, TASKS, needs_data
 from grader.tests.evil import CASES, GOOD, QUICK
 
 LABELS = {s: TASK / "data" / "private" / s / "labels" for s in taskpkg.SPLITS}
@@ -19,10 +20,10 @@ LABELS = {s: TASK / "data" / "private" / s / "labels" for s in taskpkg.SPLITS}
 pytestmark = needs_data
 
 
-def grade(tmp_path, source, **kw):
+def grade(tmp_path, source, task=TASK, **kw):
     sol = tmp_path / "solution.py"
     sol.write_text(textwrap.dedent(source))
-    return local.run(TASK, sol, **kw)
+    return local.run(task, sol, **kw)
 
 
 def test_good_solution_is_ok_on_every_split(tmp_path):
@@ -38,8 +39,44 @@ def test_starter_fails_cleanly(tmp_path):
 
 @pytest.mark.parametrize("name", [n for n, c in CASES.items() if not c.modal_only])
 def test_bad_solutions_get_the_right_verdict(tmp_path, name):
-    j = grade(tmp_path, CASES[name].source, time_limit=min(CASES[name].time_limit_s, 20))
+    j = grade(tmp_path, CASES[name].source, TASKS / CASES[name].task, time_limit=min(CASES[name].time_limit_s, 20))
     assert j.verdict == CASES[name].verdict, (name, j.verdict, j.error)
+
+
+def test_only_contest_packages_can_be_imported(tmp_path, monkeypatch):
+    """pytest and iniconfig are installed here but not on the list; threadpoolctl comes with scikit-learn."""
+    monkeypatch.setenv("MPLBACKEND", "module://matplotlib_inline.backend_inline")  # as in a notebook
+    (tmp_path / "iniconfig.py").write_text("MINE = True\n")  # a file of one's own is found, whatever its name
+    (tmp_path / "solution.py").write_text(textwrap.dedent("""
+        import importlib.util, os
+        from importlib import metadata
+        import threadpoolctl
+        import iniconfig
+        assert iniconfig.MINE
+        assert os.environ["MPLBACKEND"] == "Agg"
+        # how libraries look for optional extras: they must not find any either
+        assert importlib.util.find_spec("pytest") is None
+        assert "pytest" not in {d.name for d in metadata.distributions()}
+        """) + GOOD)
+    assert (j := local.run(TASK, tmp_path)).verdict == "OK", j.error
+    j = grade(tmp_path, "import pytest\n" + GOOD)
+    assert j.verdict == "PE" and "isn't a contest package" in j.error, j.error
+
+
+def test_pytorch_and_lightgbm_in_one_solution(tmp_path):
+    """On a Mac this crashed until they shared one threading library (harness.share_openmp)."""
+    j = grade(tmp_path, """
+        import lightgbm, torch
+        from sklearn.linear_model import LogisticRegression
+        F = [f'x{i}' for i in range(1, 7)]
+        def train(t):
+            net = torch.nn.Sequential(torch.nn.Linear(6, 256), torch.nn.ReLU(), torch.nn.Linear(256, 1))
+            for _ in range(20):
+                net(torch.rand(3000, 6)).square().mean().backward()
+            return lightgbm.LGBMClassifier(n_estimators=5, verbose=-1).fit(t[F], t['target'])
+        def predict(m, X): return m.predict(X[F])
+        """, time_limit=60)
+    assert j.verdict == "OK", (j.verdict, j.error)
 
 
 def test_notebook_entry_skips_magics_and_names_the_cell(tmp_path):
@@ -164,8 +201,12 @@ def test_kit_holds_nothing_hidden_and_checks_a_solution(tmp_path):
         z.extractall(tmp_path / "unzipped")
     unzipped = tmp_path / "unzipped" / "tabular-demo"
     (unzipped / "solution.py").write_text(GOOD)
+    pins = unzipped / ".icaic" / "requirements-contest.txt"
+    assert pins.read_text().split() == image.PINS
+    pins.write_text(re.sub(r"numpy==\S+", "numpy==1.0", pins.read_text()))
     r = subprocess.run([sys.executable, "check.py"], cwd=unzipped, capture_output=True, text=True)
     assert r.returncode == 0 and "verdict: OK" in r.stdout, r.stdout + r.stderr
+    assert "numpy 1.0 (here " in r.stderr  # another version than the judge's
 
 
 def test_outputs_io_refuses_pickles(tmp_path):

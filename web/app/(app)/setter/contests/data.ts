@@ -1,8 +1,9 @@
 import "server-only";
 import { pool } from "@/lib/db";
+import type { Choice } from "@/components/pick-list";
 import { TZ } from "@/lib/format";
 import type { Contest } from "@/lib/play";
-import type { Choice, ContestValues, Person } from "./form";
+import type { ContestValues, Person } from "./form";
 
 /** "2026-12-21T09:00" in the platform's time zone, as a datetime-local input wants it. */
 const localInput = (d: Date) =>
@@ -37,6 +38,7 @@ export async function contestValues(
       minutes: 0,
       freeze: 60,
       kind: "individual",
+      rated: true,
       capCpu: 10,
       capGpu: 6,
       problems,
@@ -56,6 +58,7 @@ export async function contestValues(
       ? Math.round((c.end_at.getTime() - c.freeze_at.getTime()) / 60_000)
       : null,
     kind: c.kind,
+    rated: c.rated || c.kind === "team", // what the form offers if it becomes individual
     capCpu: c.cap_cpu,
     capGpu: c.cap_gpu,
     problems,
@@ -80,7 +83,7 @@ export async function choices(contestId: string | null) {
     `select t.id, t.title, (v.spec->>'gpu')::boolean as gpu, v.version as current,
             (select x.version from contest_tasks ct join task_versions x on x.id = ct.task_version_id
               where ct.contest_id = $1 and x.task_id = t.id) as pinned,
-            coalesce(v.spec->>'interactive', 'false') <> 'true' and not exists (select 1 from task_versions x
+            not exists (select 1 from task_versions x
               where x.task_id = t.id and x.practice_opened_at is not null) as usable,
             (select c.title from contests c join contest_tasks ct on ct.contest_id = c.id
                join task_versions x on x.id = ct.task_version_id
@@ -109,8 +112,8 @@ export async function choices(contestId: string | null) {
 /** Everyone who can be on a team. */
 export async function people(): Promise<Person[]> {
   const { rows } = await pool.query<Person>(
-    `select id::text, coalesce(name, student_number) as name from users
-      where role = 'student' and allowlisted order by 2`,
+    `select id::text, display_name || case when handle is not null and name is not null then ' (' || name || ')' else '' end as name
+       from users where role = 'student' and allowlisted order by lower(display_name)`,
   );
   return rows;
 }
@@ -118,27 +121,35 @@ export async function people(): Promise<Person[]> {
 export type Participant = {
   id: string;
   name: string;
+  /** Behind a handle. */
+  real_name: string | null;
   members: string[] | null;
   sent: number;
+  official: boolean;
+  /** A problem setter, who is never in the ranking. */
+  setter: boolean;
   /** Set when they are disqualified. */
   reason: string | null;
 };
 
-/** Teams, or everyone who submitted. */
+/** Teams, or everyone who registered or submitted. */
 export async function participants(contestId: string) {
   const { rows } = await pool.query<Participant>(
-    `select p.id::text, p.name, p.members, p.sent, d.reason from (
-       select g.id, g.name,
-              (select array_agg(coalesce(u.name, u.student_number) order by u.name) from contest_team_members m
-                 join users u on u.id = m.user_id where m.team_id = g.id) as members,
-              (select count(*)::int from submissions s where s.team_id = g.id and s.status <> 'uploading') as sent
+    `select p.id::text, p.name, p.real_name, p.members, p.setter, coalesce(e.official, true) as official, d.reason,
+            (select count(*)::int from submissions s where s.contest_id = $1
+                and coalesce(s.team_id, s.user_id) = p.id and s.status <> 'uploading') as sent
+       from (
+       select g.id, g.name, null as real_name, false as setter,
+              (select array_agg(u.display_name order by u.display_name) from contest_team_members m
+                 join users u on u.id = m.user_id where m.team_id = g.id) as members
          from contest_teams g where g.contest_id = $1
        union all
-       select u.id, coalesce(u.name, u.student_number), null, count(*)::int
-         from submissions s join users u on u.id = s.user_id
-        where s.contest_id = $1 and s.team_id is null and s.status <> 'uploading' group by u.id) p
+       select u.id, u.display_name, case when u.handle is not null then u.name end, u.role <> 'student', null
+         from contests c join contest_entries x on x.contest_id = c.id join users u on u.id = x.participant_id
+        where c.id = $1 and c.kind = 'individual') p
+       left join contest_entries e on e.contest_id = $1 and e.participant_id = p.id
        left join contest_disqualified d on d.contest_id = $1 and d.participant_id = p.id
-      order by d.reason is not null, p.name`,
+      order by d.reason is not null, coalesce(e.official, true) desc, lower(p.name)`,
     [contestId],
   );
   return rows;

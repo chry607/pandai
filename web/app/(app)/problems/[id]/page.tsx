@@ -5,12 +5,20 @@ import { Suspense } from "react";
 import { Command } from "@/components/motion";
 import { Bones, Head, Page, Section, Waiting } from "@/components/page";
 import { ProblemBody } from "@/components/problem";
+import { Prose } from "@/components/prose";
 import { SubmissionList } from "@/components/submissions";
+import { crowd } from "@/components/practice-table";
+import { ThreadList } from "@/components/threads";
 import { Track } from "@/components/track";
+import { Who } from "@/components/who";
 import { callApi } from "@/lib/api";
-import { fmtScore } from "@/lib/format";
+import { fmtScore, plural } from "@/lib/format";
+import { KINDS, threads } from "@/lib/forum";
+import { peopleById } from "@/lib/people";
 import { MAX_PRACTICE, type Practice, problem, submissions } from "@/lib/play";
-import { requireUser } from "@/lib/user";
+import { DIFFICULTY, TOPICS, topicHref } from "@/lib/syllabus";
+import { requireUser, type User } from "@/lib/user";
+import { NoteForm, SaveButton } from "./mine";
 
 type Props = PageProps<"/problems/[id]">;
 
@@ -34,7 +42,14 @@ async function ProblemView({ params }: Props) {
   const { id } = await params;
   const p = await problem(me, id);
   if (!p) notFound();
-  const mine = await submissions(me, { taskId: p.id, contestId: null }, 20);
+  const [mine, posts] = await Promise.all([
+    submissions(me, { taskId: p.id, contestId: null }, 20),
+    threads(me, { task: p.id }),
+  ]);
+  const solved = posts.filter(
+    (t) => t.kind === "editorial" || t.kind === "solution",
+  );
+  const talk = posts.filter((t) => !solved.includes(t));
   return (
     <>
       <Head
@@ -47,6 +62,7 @@ async function ProblemView({ params }: Props) {
                 Manage
               </Link>
             )}
+            <SaveButton id={p.id} saved={p.saved} />
             {/* Until then the kit is private on Hugging Face, for setters too. */}
             {p.state === "open" && (
               <a href={`/problems/${p.id}/kit`} className="button">
@@ -57,27 +73,111 @@ async function ProblemView({ params }: Props) {
         }
       >
         {p.state === "open"
-          ? "Open for practice."
+          ? [
+              p.difficulty && DIFFICULTY[p.difficulty],
+              crowd(p),
+              p.cleared && "you too",
+            ]
+              .filter(Boolean)
+              .join(", ") + "."
           : p.state === "contest"
             ? "In a contest that has not ended: students can’t see it here yet."
             : "Not open yet: only problem setters see it."}
       </Head>
-      <ProblemBody p={p}>
-        <PracticePanel p={p} />
-        {!p.spec.interactive && (
+      <ProblemBody
+        p={p}
+        below={
           <>
-            <Section title="My runs">
-              <SubmissionList rows={mine} empty="No runs yet." />
-            </Section>
+            {solved.length > 0 && (
+              <Section title="Editorial and solutions">
+                <div className="stack" style={{ gap: 0 }}>
+                  {solved.map((t) => (
+                    <details key={t.id} className="cover">
+                      <summary>
+                        {KINDS[t.kind]}: {t.title}
+                      </summary>
+                      <Prose text={t.body} people />
+                      <p className="small muted">
+                        By <Who p={t.author} />.{" "}
+                        <Link href={`/forum/${t.id}`} className="link">
+                          {t.replies > 0
+                            ? plural(t.replies, "reply", "replies")
+                            : "Discuss it"}
+                        </Link>
+                      </p>
+                    </details>
+                  ))}
+                </div>
+              </Section>
+            )}
             <Section
-              title="Best practice scores"
-              meta="On validation, for this version"
+              title="Discussion"
+              meta={
+                <>
+                  <Link
+                    href={`/forum/new?problem=${p.id}`}
+                    className="link"
+                    transitionTypes={["forward"]}
+                  >
+                    New thread
+                  </Link>
+                  {p.cleared && (
+                    <>
+                      {" or "}
+                      <Link
+                        href={`/forum/new?problem=${p.id}&kind=solution`}
+                        className="link"
+                        transitionTypes={["forward"]}
+                      >
+                        share your solution
+                      </Link>
+                    </>
+                  )}
+                </>
+              }
             >
-              <Suspense fallback={<Bones />}>
-                <Standings id={p.id} />
-              </Suspense>
+              {talk.length === 0 ? (
+                <p className="muted">Nobody has asked anything about it yet.</p>
+              ) : (
+                <ThreadList rows={talk} about={false} />
+              )}
             </Section>
           </>
+        }
+      >
+        <PracticePanel p={p} />
+        <Section
+          title="My runs"
+          meta={p.spec.interactive && "On the public data"}
+        >
+          <SubmissionList rows={mine} empty="No runs yet." />
+        </Section>
+        {!p.spec.interactive && (
+          <Section
+            title="Best practice scores"
+            meta="On validation, for this version"
+          >
+            <Suspense fallback={<Bones />}>
+              <Standings me={me} id={p.id} />
+            </Suspense>
+          </Section>
+        )}
+        <Section title="My notes">
+          <NoteForm id={p.id} note={p.note} />
+        </Section>
+        {p.topics.length > 0 && (
+          <details className="cover">
+            <summary>Show its topics, which give a hint</summary>
+            <ul>
+              {p.topics.map((t) => (
+                <li key={t}>
+                  <Link href={topicHref(t)} className="link">
+                    {TOPICS.get(t)?.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
       </ProblemBody>
     </>
@@ -91,41 +191,41 @@ function PracticePanel({ p }: { p: Practice }) {
     <Section
       title="Practise on your computer"
       panel
-      meta={!p.spec.interactive && <span className="num">{left} left</span>}
+      meta={<span className="num">{left} left</span>}
     >
       <div className="stack" style={{ gap: 14 }}>
         {p.best !== null && (
           <div>
             <p className="row between num" style={{ marginBottom: 6 }}>
               <span>My best: {fmtScore(p.best)}</span>
-              <span className="muted">{p.points?.toFixed(1)} points</span>
+              {p.points !== null && (
+                <span className="muted">{p.points.toFixed(1)} points</span>
+              )}
             </p>
-            <Track points={p.points} />
+            {p.points !== null && <Track points={p.points} />}
           </div>
         )}
         <ol className="stack steps" style={{ gap: 12 }}>
           <li>
             <p>Get the problem’s folder.</p>
-            <Command>{`icaic get ${p.id}`}</Command>
+            <Command>{`pandai get ${p.id}`}</Command>
           </li>
           <li>
             <p>
               Write <code>{p.spec.entry}</code> there and check it on the public
               data.
             </p>
-            <Command>icaic test</Command>
+            <Command>pandai test</Command>
           </li>
-          {!p.spec.interactive && (
-            <li>
-              <p>Score it on the hidden data.</p>
-              <Command>icaic evaluate</Command>
-            </li>
-          )}
+          <li>
+            <p>Put it on this page with its score.</p>
+            <Command>pandai submit</Command>
+          </li>
         </ol>
         <p className="muted small">
           {p.spec.interactive
-            ? "In this problem the hidden data would give the answer away, so it is scored on your computer, on the public maps."
-            : "Your code runs on your machine. The hidden inputs are deleted before it starts, and only its outputs are sent."}
+            ? "In this problem the hidden data would give the answer away, so your computer scores it on the public data. Your file and that score are sent."
+            : "Your code runs on your machine. The hidden inputs are deleted before it starts. Your file and its outputs are sent, and the judge scores them."}
         </p>
       </div>
     </Section>
@@ -141,7 +241,7 @@ type Row = {
   me: boolean;
 };
 
-async function Standings({ id }: { id: string }) {
+async function Standings({ me, id }: { me: User; id: string }) {
   const r = await callApi<{ rows: Row[] }>(
     `/tasks/${encodeURIComponent(id)}/leaderboard`,
   );
@@ -149,6 +249,10 @@ async function Standings({ id }: { id: string }) {
   const { rows } = r.data;
   if (rows.length === 0)
     return <p className="muted small">Nobody has a score yet.</p>;
+  const people = await peopleById(
+    me,
+    rows.map((x) => x.user_id),
+  );
   return (
     <table className="table num">
       <thead>
@@ -166,14 +270,17 @@ async function Standings({ id }: { id: string }) {
         </tr>
       </thead>
       <tbody>
-        {rows.map((x) => (
-          <tr key={x.user_id} data-me={x.me || undefined}>
-            <td className="num">{x.rank}</td>
-            <td>{x.name}</td>
-            <td className="num muted">{fmtScore(x.raw)}</td>
-            <td className="num">{x.points.toFixed(1)}</td>
-          </tr>
-        ))}
+        {rows.map((x) => {
+          const who = people.get(x.user_id);
+          return (
+            <tr key={x.user_id} data-me={x.me || undefined}>
+              <td className="num">{x.rank}</td>
+              <td>{who ? <Who p={who} /> : x.name}</td>
+              <td className="num muted">{fmtScore(x.raw)}</td>
+              <td className="num">{x.points.toFixed(1)}</td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );

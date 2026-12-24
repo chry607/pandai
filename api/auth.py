@@ -56,7 +56,7 @@ def _jwt_user(token: str, conn) -> dict:
 def current_user(authorization: str | None = Header(default=None), conn=Depends(get_conn)) -> dict:
     scheme, _, token = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not token:
-        raise HTTPException(401, "missing or malformed token: run `icaic login`")
+        raise HTTPException(401, "missing or malformed token: run `pandai login`")
     if not token.startswith(PREFIX):
         return _jwt_user(token, conn)
     user = conn.execute(

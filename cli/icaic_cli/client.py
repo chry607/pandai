@@ -5,8 +5,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-DEFAULT_API = os.environ.get("ICAIC_API", "https://pandai-jdue.onrender.com")  # production API on Render
-CONFIG = Path(os.environ.get("ICAIC_CONFIG", Path.home() / ".config" / "icaic" / "config.json"))
+DEFAULT_API = os.environ.get("PANDAI_API", "https://pandai-jdue.onrender.com")  # production API on Render
+CONFIG = Path(os.environ.get("PANDAI_CONFIG", Path.home() / ".config" / "icaic" / "config.json"))
 
 
 class ApiError(Exception):
@@ -16,12 +16,12 @@ class ApiError(Exception):
 
 
 def load_config() -> dict:
-    """ICAIC_TOKEN wins over the saved token: on Kaggle and Colab it comes from a notebook secret."""
+    """PANDAI_TOKEN wins over the saved token: on Kaggle and Colab it comes from a notebook secret."""
     cfg = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
     if DEFAULT_API and not cfg.get("api"):
         cfg["api"] = DEFAULT_API
-    if os.environ.get("ICAIC_TOKEN"):
-        cfg["token"] = os.environ["ICAIC_TOKEN"]
+    if os.environ.get("PANDAI_TOKEN"):
+        cfg["token"] = os.environ["PANDAI_TOKEN"]
     return cfg
 
 
@@ -34,7 +34,7 @@ def save_config(cfg: dict):
 def request(cfg: dict, method: str, path: str, body=None):
     """An open response from the API. The free server sleeps when idle and needs a minute to wake."""
     if not cfg.get("token") or not cfg.get("api"):
-        raise ApiError("not logged in: run `icaic login`")
+        raise ApiError("not logged in: run `pandai login`")
     req = urllib.request.Request(
         cfg["api"].rstrip("/") + path, method=method,
         data=None if body is None else json.dumps(body).encode(),

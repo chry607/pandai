@@ -1,20 +1,6 @@
 /* ── Shell ──────────────────────────────────────────────────────────────────── */
 .app {
-  display: grid;
   flex: 1;
-  grid-template-columns: 15rem minmax(0, 1fr);
-}
-.side {
-  position: sticky;
-  top: 0;
-  display: flex;
-  height: calc(100dvh - var(--bar));
-  flex-direction: column;
-  gap: 26px;
-  overflow-y: auto;
-  padding: 22px 14px 14px;
-  border-right: 1px solid var(--line);
-  scrollbar-width: none;
 }
 .wordmark {
   font-family: var(--font-title);
@@ -28,10 +14,6 @@
   color: var(--muted);
   font-weight: 300;
   letter-spacing: -0.01em;
-}
-.side .wordmark {
-  align-self: flex-start;
-  margin-left: 12px;
 }
 .nav {
   display: grid;
@@ -72,26 +54,71 @@
 }
 .side-user {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 0 8px;
-  padding: 12px 0 0 12px;
+  padding: 12px 0 0 6px;
   border-top: 1px solid var(--line);
+}
+.side-me {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--radius);
   font-size: 0.875rem;
   line-height: 1.35;
+  text-decoration: none;
 }
-.side-user span {
+.side-me > span:last-child > span {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.side-user span + span {
+.side-me > span:last-child > span + span {
   color: var(--faint);
   font-size: 0.8125rem;
 }
-.side-user form {
-  grid-column: 2;
-  grid-row: 1 / span 2;
+.bell {
+  position: relative;
+}
+/* How many are new, in the colour of now. */
+.bell b {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  min-width: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--sun);
+  color: var(--on-sun);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 17px;
+  text-align: center;
+}
+.search {
+  position: relative;
+}
+.search svg {
+  position: absolute;
+  top: calc(50% - 8px);
+  left: 11px;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.search .input {
+  padding-left: 35px;
+}
+.top .search .input {
+  min-height: 36px;
+  border-color: var(--edge);
+  font-size: 0.875rem;
+}
+.search .input::-webkit-search-cancel-button {
+  display: none;
 }
 
 /* The contest that is on, in view from every page. */
@@ -118,27 +145,142 @@
   color: var(--muted);
 }
 
-/* Small screens: a bar on top, the same menu in a sheet. */
+/* The bar on top, the same height on every screen. */
 .top {
   position: sticky;
   z-index: 20;
   top: 0;
-  display: none;
+  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  height: 56px;
+  gap: 10px;
+  height: var(--top);
   padding: 0 var(--gutter);
   border-bottom: 1px solid var(--line);
   background: var(--ground);
 }
-.top .wordmark {
-  font-size: 1.5rem;
+html:has(.top) {
+  scroll-padding-top: var(--top);
+}
+.top > .wordmark {
+  position: relative;
+  display: flex;
+  height: 100%;
+  align-items: center;
+}
+.top > .search {
+  flex: 0 1 13rem;
+  min-width: 6.5rem;
 }
 .top-live {
-  margin-left: auto;
+  padding: 0 6px;
   font-size: 0.875rem;
   text-decoration: none;
+  white-space: nowrap;
+}
+.top .menu-button {
+  display: none;
+}
+.bar {
+  display: flex;
+  height: 100%;
+  margin-inline: 14px auto;
+}
+.bar > a,
+.bar .flyout > button {
+  position: relative;
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: 3px;
+  padding: 0 10px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+.bar > a[aria-current],
+.bar .flyout > button:is([data-inside], [aria-expanded="true"]) {
+  color: var(--ink);
+}
+.bar button svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 140ms var(--ease-out);
+}
+.bar button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+/* On the bar's edge, as on a horizon. */
+.top .sun.on-edge {
+  position: absolute;
+  bottom: -6px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+}
+.flyout {
+  position: relative;
+  height: 100%;
+}
+.top-me > button {
+  position: relative;
+  display: grid;
+  height: 100%;
+  place-items: center;
+  padding: 0 4px;
+  cursor: pointer;
+}
+.flyout-list {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 0;
+  display: grid;
+  min-width: 12rem;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  transition:
+    opacity 140ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+@starting-style {
+  .flyout-list {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.top-me .flyout-list {
+  right: 0;
+  left: auto;
+}
+.flyout-list > p {
+  padding: 6px 10px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.flyout-list > p.side-me {
+  padding-bottom: 12px;
+  color: inherit;
+}
+.flyout-list :is(a, button) {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 0.9375rem;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.flyout-list a[aria-current] {
+  color: var(--ink);
+  font-weight: 600;
 }
 .sheet {
   position: fixed;
@@ -154,11 +296,12 @@
   background: var(--ground);
   color: var(--ink);
 }
-.sheet .side {
-  position: static;
-  height: auto;
+.side {
+  display: flex;
   min-height: 100%;
-  border: 0;
+  flex-direction: column;
+  gap: 20px;
+  padding: 68px 14px 14px;
 }
 .sheet .nav a {
   min-height: 44px;
@@ -169,7 +312,7 @@
   right: 12px;
 }
 .sheet::backdrop {
-  background: rgb(8 5 7 / 0.72);
+  background: var(--shade);
 }
 
 .main {
@@ -349,6 +492,15 @@
 .split.even {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
+}
+/* Under the left column where there are two; last where there is one. */
+@media (min-width: 1081px) {
+  .split:has(> .below) {
+    grid-template-rows: auto 1fr;
+  }
+  .split:has(> .below) > aside {
+    grid-area: 1 / 2 / span 2;
+  }
 }
 .stack {
   display: grid;
@@ -535,9 +687,7 @@ textarea.input {
 select.input {
   padding-right: 32px;
   appearance: none;
-  background: var(--ground)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23b8abb1' stroke-width='1.5'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E")
-    no-repeat right 11px center;
+  background: var(--ground) var(--arrow) no-repeat right 11px center;
 }
 .form {
   display: grid;
@@ -790,6 +940,9 @@ select.input {
 @media (max-width: 1080px) {
   .table .wide-only {
     display: none;
+  }
+  .table :is(th, td):has(+ .wide-only:last-child) {
+    padding-right: 0; /* now the last one */
   }
 }
 .dash {
@@ -1135,6 +1288,8 @@ select.input {
 }
 
 .thread {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   display: grid;
 }
 .thread > li {
@@ -1381,10 +1536,16 @@ select.input {
 
 @media (hover: hover) and (pointer: fine) {
   .nav a:hover,
+  .bar > a:hover,
+  .flyout button:hover,
+  .flyout-list a:hover,
   .tabs a:hover,
   .crumb:hover,
   .copy:hover {
     color: var(--ink);
+  }
+  .flyout-list :is(a, button):hover {
+    background: var(--raised);
   }
   .live:hover,
   .problem-picker a:hover {
@@ -1419,21 +1580,36 @@ select.input {
   }
 }
 
+/* All of an admin's menus on a small laptop. */
+@media (max-width: 1240px) {
+  .bar > a,
+  .bar .flyout > button {
+    padding-inline: 6px;
+  }
+  .top > .search {
+    min-width: 5rem;
+  }
+}
+@media (max-width: 1080px) {
+  .bar,
+  .top > .search,
+  .top-me,
+  .top-live[data-later] {
+    display: none;
+  }
+  .top .wordmark {
+    margin-right: auto;
+  }
+  .top .menu-button {
+    display: inline-flex;
+  }
+}
 @media (max-width: 1080px) {
   .split {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 900px) {
-  .app {
-    display: block;
-  }
-  .app > .side {
-    display: none;
-  }
-  .top {
-    display: flex;
-  }
   .split.even,
   .stages {
     grid-template-columns: minmax(0, 1fr);

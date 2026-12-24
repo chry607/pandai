@@ -56,8 +56,16 @@ async function List() {
             </thead>
             <tbody>
               {upcoming.map((c) => (
-                <Row key={c.id} c={c} end={fmtTime(c.start_at)}>
-                  {fmtDate(c.start_at)}
+                <Row
+                  key={c.id}
+                  c={c}
+                  end={
+                    c.participants > 0
+                      ? `${c.participants} ${c.kind === "team" ? "teams" : "registered"}`
+                      : null
+                  }
+                >
+                  {fmtDate(c.start_at)}, {fmtTime(c.start_at)}
                 </Row>
               ))}
             </tbody>
@@ -107,7 +115,7 @@ function Row({
 }: {
   c: Contest;
   board?: boolean;
-  end: string;
+  end: string | null;
   children: React.ReactNode;
 }) {
   return (
@@ -124,7 +132,7 @@ function Row({
       <td className="muted">{shape(c)}</td>
       <td className="num" data-m="value">
         {children}
-        <span className="sub">{end}</span>
+        {end && <span className="sub">{end}</span>}
       </td>
     </tr>
   );

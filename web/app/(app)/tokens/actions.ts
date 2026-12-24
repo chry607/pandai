@@ -8,7 +8,7 @@ import type { Done } from "../actions";
 export type TokenResult =
   { ok: true; token: string; name: string } | { ok: false; error: string };
 
-/** A personal token for `icaic login`, as api/auth.py makes them: shown once, stored as sha256. */
+/** A personal token for `pandai login`, as api/auth.py makes them: shown once, stored as sha256. */
 export async function createToken(form: FormData): Promise<TokenResult> {
   const me = await requireUser();
   const name = String(form.get("name") ?? "")

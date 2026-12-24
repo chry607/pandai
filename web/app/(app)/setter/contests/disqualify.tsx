@@ -34,7 +34,7 @@ export function Disqualify({
       onSubmit={onSubmit}
       onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
       className="stack arrive"
-      style={{ gap: 8 }}
+      style={{ flex: "1 1 100%", gap: 8, textAlign: "left" }}
     >
       <label className="field">
         <span className="label">Reason, which {name} will see</span>

@@ -11,6 +11,7 @@ import { SubmitForm } from "@/components/submit-form";
 import { fmtAgo, fmtScore, fmtSeconds, fmtStamp, plural } from "@/lib/format";
 import { submissions } from "@/lib/play";
 import { requireSetter } from "@/lib/setter";
+import { TagsForm } from "@/app/(app)/problems/[id]/mine";
 import { openForPractice } from "../../actions";
 import {
   downloads,
@@ -43,11 +44,9 @@ function explain(p: Problem) {
     return "Students can’t practise it until that contest ends. It opens by itself once the contest is final.";
   if (p.open_at)
     return p.practised
-      ? "Students can practise it. They have had its hidden inputs, so no contest can use it any more."
-      : "Students can practise it. Nobody has downloaded its hidden inputs yet.";
-  return p.spec?.interactive
-    ? "Only problem setters see it. Its hidden data would give the answer away, so it can’t be in a contest."
-    : "Only problem setters see it. Put it in a contest, or open it for practice.";
+      ? "Students can practise it. Some have, so no contest can use it any more."
+      : "Students can practise it. None has yet.";
+  return "Only problem setters see it. Put it in a contest, or open it for practice.";
 }
 
 const TEST: Record<string, string> = {
@@ -196,7 +195,7 @@ async function Manage({ params, searchParams }: Props) {
           </Section>
         </div>
         <aside className="stack">
-          {s && !s.interactive && (
+          {s && (
             <Section title="Try a file on the judge" panel>
               <SubmitForm
                 taskId={p.id}
@@ -222,11 +221,14 @@ async function Manage({ params, searchParams }: Props) {
               />
             </Section>
           )}
+          <Section title="What it is about">
+            <TagsForm id={p.id} topics={p.topics} difficulty={p.difficulty} />
+          </Section>
           <Section title="Change it">
             <div className="stack" style={{ gap: 10 }}>
-              <Command>{`icaic task pull ${p.id}`}</Command>
-              <Command>{`icaic task test ${p.id}`}</Command>
-              <Command>{`icaic task publish ${p.id}`}</Command>
+              <Command>{`pandai task pull ${p.id}`}</Command>
+              <Command>{`pandai task test ${p.id}`}</Command>
+              <Command>{`pandai task publish ${p.id}`}</Command>
               <p className="muted small">
                 Contests keep the version they started with.
               </p>

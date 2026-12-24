@@ -1,28 +1,30 @@
-"""icaic: the ICAIC practice platform from the command line.
+"""pandai: the ICAIC practice platform from the command line.
 
-Practise (your solution runs on your own computer, the judge scores its outputs):
-    icaic login                       save your personal token (website: Command line)
-    icaic get [problem]               download a problem into a folder; without a name: list them
-    icaic test [file]                 check your solution on the public dev split, offline
-    icaic evaluate [file]             score it on the hidden inputs
-    icaic status                      your latest results
+Practise (your solution runs on your own computer):
+    pandai login                       save your personal token (website: Command line)
+    pandai get [problem]               download a problem into a folder; without a name: list them
+    pandai test [file]                 check your solution on the public dev split, offline
+    pandai submit [file]               put it on the website with its score
+    pandai status                      your latest results
 
 During a contest (your file runs on the judge, under the contest's limits):
-    icaic get <problem>
-    icaic submit [file]               submit and wait for the verdict
-    icaic result <submission-id>      an earlier submission's verdict
+    pandai get <problem>
+    pandai submit [file]               submit and wait for the verdict
+    pandai result <submission-id>      an earlier submission's verdict
 
-Run test, evaluate and submit inside the problem's folder. Without a file they take solution.py
+Run test and submit inside the problem's folder. Without a file they take solution.py
 (or solution.ipynb).
 
+    pandai --update                    get the newest pandai
+
 Problem setters:
-    icaic task new <task-id>             start a task folder from the example
-    icaic task test <folder> [solution]  check the package and grade it locally
-    icaic task kit <folder>              what students will get, as a zip (for a blind solve)
-    icaic task publish <folder>          upload; graded again on the real judge
-    icaic task open <task-id>            let students practise on a published problem
-    icaic task pull <task-id>            download a published problem's folder, to edit and republish
-    icaic task status <job-id>           result of an earlier publish
+    pandai task new <task-id>             start a task folder from the example
+    pandai task test <folder> [solution]  check the package and grade it locally
+    pandai task kit <folder>              what students will get, as a zip (for a blind solve)
+    pandai task publish <folder>          upload; graded again on the real judge
+    pandai task open <task-id>            let students practise on a published problem
+    pandai task pull <task-id>            download a published problem's folder, to edit and republish
+    pandai task status <job-id>           result of an earlier publish
 """
 import argparse
 import getpass
@@ -31,6 +33,7 @@ import uuid
 
 from icaic_cli import coach, student
 from icaic_cli.client import DEFAULT_API, ApiError, api, load_config, save_config
+from icaic_cli.update import update
 
 
 def login(a):
@@ -46,14 +49,23 @@ def login(a):
         if e.status == 401:
             # Each site has its own database: a token from the dev site is unknown to production.
             raise ApiError(f"{e} at {cfg['api']}. A token works only with the site it was made on; "
-                           "for another site, run `icaic login --api <that site's API address>`.") from None
+                           "for another site, run `pandai login --api <that site's API address>`.") from None
         raise
     save_config(cfg)
     print(f"Logged in as {me['name'] or me['email']} ({me['role']}) at {cfg['api']}")
 
 
+class Update(argparse.Action):
+    """Like --help: does its job and ends, without a command."""
+
+    def __call__(self, parser, *_):
+        update()
+        parser.exit()
+
+
 def parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="icaic", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(prog="pandai", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--update", action=Update, nargs=0, help="get the newest pandai, and the contest packages if you have them")
     sub = ap.add_subparsers(dest="cmd", required=True, metavar="command")
 
     def command(name, fn, help, parent=sub):
@@ -70,14 +82,14 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--contest", **contest)
     p.add_argument("--into", help="parent folder (default: the current folder)")
     command("test", student.test, "check a solution on the public dev split, offline").add_argument("target", **target)
-    command("evaluate", student.evaluate, "practice: score a solution on the hidden inputs").add_argument("target", **target)
-    p = command("submit", student.submit, "contest: submit and wait for the verdict")
+    command("evaluate", student.evaluate, "the same as submit, for practice only").add_argument("target", **target)
+    p = command("submit", student.submit, "send a solution to the website and wait for its score")
     p.add_argument("target", **target)
     p.add_argument("--contest", **contest)
     p.add_argument("--no-wait", action="store_true", help="don't wait for the verdict")
     command("status", student.status, "your latest results").add_argument("-n", type=int, default=10, help="how many (default 10)")
     command("result", student.result, "an earlier submission's verdict").add_argument(
-        "submission_id", type=uuid.UUID, help="as `icaic status` shows it")
+        "submission_id", type=uuid.UUID, help="as `pandai status` shows it")
 
     task = sub.add_parser("task", help="write, test and publish problems (problem setters)").add_subparsers(
         dest="sub", required=True, metavar="command")
@@ -97,8 +109,8 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main():
-    a = parser().parse_args()
     try:
+        a = parser().parse_args()
         a.fn(a)
     except ApiError as e:
         sys.exit(f"error: {e}")

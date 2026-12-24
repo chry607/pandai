@@ -21,7 +21,7 @@ def new(a):
     for d in ["data/public/dev/inputs", "data/public/dev/labels"] + [
             f"data/private/{s}/{k}" for s in ("prevalidation", "validation", "test") for k in ("inputs", "labels")]:
         (dest / d).mkdir(parents=True)
-    print(f"Created {dest}/ from the example. Next: read {dest}/README.md, then `icaic task test {dest}`.")
+    print(f"Created {dest}/ from the example. Next: read {dest}/README.md, then `pandai task test {dest}`.")
 
 
 def _print_judgement(j, indent="  "):
@@ -51,7 +51,7 @@ def _checked(name: str) -> Path:
 
     folder = Path(name).resolve()  # `.` works from inside the task folder
     if problems := taskpkg.check_package(folder):
-        sys.exit("The package is not ready:\n  " + "\n  ".join(problems) + f"\nRun `icaic task test {name}`.")
+        sys.exit("The package is not ready:\n  " + "\n  ".join(problems) + f"\nRun `pandai task test {name}`.")
     return folder
 
 
@@ -84,7 +84,7 @@ def test(a):
                 bad.append(f"{s}: reference {hi} is not better than baseline {lo}")
     if bad:
         sys.exit("Publishing would refuse this task:\n  " + "\n  ".join(bad))
-    print(f"Ready to publish: `icaic task publish {a.folder}`. For a blind solve first: `icaic task kit {a.folder}`")
+    print(f"Ready to publish: `pandai task publish {a.folder}`. For a blind solve first: `pandai task kit {a.folder}`")
 
 
 def publish(a):
@@ -121,7 +121,7 @@ def _wait(cfg, job_id):
     while True:
         job = api(cfg, "GET", f"/admin/tasks/publish/{job_id}")
         if job["status"] == "uploading":
-            sys.exit("This job's upload never finished. Run `icaic task publish` again.")
+            sys.exit("This job's upload never finished. Run `pandai task publish` again.")
         if job["status"] != "running":
             break
         print(".", end="", flush=True)
@@ -130,7 +130,7 @@ def _wait(cfg, job_id):
     r = job["result"] or {}
     if job["status"] == "published":
         print(f"Published {r['task']} version {r['version']}. A new problem stays hidden from students until\n"
-              f"`icaic task open {r['task']}`, or until a contest with it starts.")
+              f"`pandai task open {r['task']}`, or until a contest with it starts.")
         print(f"{'split':<14}{'baseline (Min)':>16}{'reference (SC)':>16}")
         for s in sorted(r["min_by_split"], key=["prevalidation", "validation", "test"].index):
             print(f"{s:<14}{r['min_by_split'][s]:>16.6g}{r['sc_by_split'][s]:>16.6g}")
@@ -159,5 +159,5 @@ def pull(a):
         download(request(cfg, "GET", path + (f"?version={a.version}" if a.version else "")), zip_path)
         taskpkg.unpack(zip_path, tmp).rename(dest)
     print(f"Downloaded {a.task_id} version {taskpkg.version(dest)} into {dest}\n"
-          f"Edit it, then `icaic task test {a.task_id}` and `icaic task publish {a.task_id}`: "
+          f"Edit it, then `pandai task test {a.task_id}` and `pandai task publish {a.task_id}`: "
           "any change publishes a new version.")

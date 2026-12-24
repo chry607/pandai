@@ -6,7 +6,7 @@ import {
   fmtStamp,
   fmtTime,
 } from "@/lib/format";
-import type { Submission } from "@/lib/play";
+import { scoredThere, type Submission } from "@/lib/play";
 import type { Mark } from "./clock";
 import { Verdict, verdictTone, verdictWord } from "./status";
 
@@ -24,7 +24,7 @@ export const marks = (rows: Submission[]) =>
       s.verdict === null
         ? "grading"
         : s.verdict === "OK"
-          ? fmtScore(s.splits.validation?.raw)
+          ? fmtScore(s.score)
           : verdictWord(s.verdict);
     return {
       at: s.received_at.toISOString(),
@@ -61,7 +61,7 @@ export function SubmissionsTable({
             {place && <th scope="col">Where</th>}
             <th scope="col">Verdict</th>
             <th scope="col" className="num">
-              Validation
+              Score
             </th>
             {test && (
               <th scope="col" className="num">
@@ -98,7 +98,12 @@ export function SubmissionsTable({
                       <span className="sub">{s.who}</span>
                     </>
                   ) : (
-                    s.who
+                    <>
+                      {s.who}
+                      {s.real_name && (
+                        <span className="sub">{s.real_name}</span>
+                      )}
+                    </>
                   )}
                 </td>
               )}
@@ -119,7 +124,8 @@ export function SubmissionsTable({
                 )}
               </td>
               <td className="num" data-m="score">
-                {fmtScore(s.splits.validation?.raw)}
+                {fmtScore(s.score)}
+                {scoredThere(s) && <span className="sub">public data</span>}
               </td>
               {test && <td className="num">{fmtScore(s.splits.test?.raw)}</td>}
               <td className="num wide-only">
@@ -134,7 +140,7 @@ export function SubmissionsTable({
   );
 }
 
-/** The narrow list beside a problem: when, verdict, validation score. */
+/** The narrow list beside a problem: when, verdict, score. */
 export function SubmissionList({
   rows,
   empty,
@@ -174,7 +180,7 @@ export function SubmissionList({
                 </span>
               )}
             </td>
-            <td className="num">{fmtScore(s.splits.validation?.raw)}</td>
+            <td className="num">{fmtScore(s.score)}</td>
           </tr>
         ))}
       </tbody>

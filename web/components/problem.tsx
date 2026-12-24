@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { fmtScore, fmtSeconds } from "@/lib/format";
 import type { Problem } from "@/lib/play";
+import { PackageDocs } from "./package-docs";
 import { Bones, Facts, Section } from "./page";
 import { Statement } from "./statement";
 
@@ -33,15 +34,17 @@ export function ProblemFacts({ p }: { p: Problem }) {
   );
 }
 
-/** The statement on the left; what to do about it on the right. */
+/** The statement on the left, with `below` under it; what to do about it on the right. */
 export function ProblemBody({
   p,
   title,
   children,
+  below,
 }: {
   p: Problem;
   title?: string;
   children: React.ReactNode;
+  below?: React.ReactNode;
 }) {
   return (
     <div className="split">
@@ -55,10 +58,19 @@ export function ProblemBody({
           <Statement p={p} />
         </Suspense>
       </section>
-      <aside className="stack" aria-label="Submit and results">
+      <aside
+        className="stack"
+        aria-label="Package docs, submitting and results"
+      >
+        <PackageDocs />
         {children}
         <ProblemFacts p={p} />
       </aside>
+      {below && (
+        <div className="stack below" style={{ gap: 40 }}>
+          {below}
+        </div>
+      )}
     </div>
   );
 }

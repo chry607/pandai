@@ -15,10 +15,14 @@ export function PhaseWord({ c }: { c: Contest }) {
   return <Status>Final</Status>;
 }
 
-/** "3 problems, individual, 3 h" */
+/** "3 problems, individual, rated, 3 h" */
 export const shape = (c: Contest) =>
   `${c.problems === 1 ? "1 problem" : `${c.problems} problems`}, ${
-    c.kind === "team" ? "teams of 3" : "individual"
+    c.kind === "team"
+      ? "teams of 3"
+      : c.rated
+        ? "individual, rated"
+        : "individual"
   }, ${fmtLength(c.end_at.getTime() - c.start_at.getTime())}`;
 
 /** When it happens, said the way that matters now. */

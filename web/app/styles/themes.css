@@ -1,0 +1,127 @@
+/* The themes and accents people choose on the account page (lib/prefs.ts), as attributes on <html>,
+   and on the small samples there. Contrast is measured on all three surfaces: text 4.5:1; fields, charts and the sun 3:1. */
+
+/* Dusk over University Avenue, from the photo on the welcome page, which always wears it. */
+:root,
+.welcome,
+[data-theme="dusk"] {
+  --ground: #100b0e;
+  --surface: #191216;
+  --raised: #231a20;
+  --line: #2e232a;
+  --edge: #4b3a44; /* a control's border */
+  --field: #7d6873; /* an input's border */
+  --ink: #f4eeee;
+  --muted: #b8abb1;
+  --faint: #94878e;
+
+  --sun: #ffb9a8;
+  --sun-lit: #ffcdc0;
+  --on-sun: #2e0f12;
+
+  --data: #b78695; /* bars and lines in charts */
+  --ok: #74c69b;
+  --bad: #ff7d8c;
+  --warn: #eaa64f;
+  --on-warn: #1d1206;
+  --wait: #a79aa1;
+  --select: #5a3a45; /* selected text */
+  --shade: rgb(8 5 7 / 0.72); /* behind a dialog */
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23b8abb1' stroke-width='1.5'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E");
+
+  /* Rating titles (lib/rating.ts), from Dawn to Zenith. */
+  --rank-1: #a79aa1;
+  --rank-2: #e79bb0;
+  --rank-3: #f0a878;
+  --rank-4: #e8c85e;
+  --rank-5: #8fd6e8;
+
+  color-scheme: dark;
+}
+
+/* The same place at noon. */
+[data-theme="day"] {
+  --ground: #f7f4f5;
+  --surface: #ffffff;
+  --raised: #ece5e8;
+  --line: #ded5d9;
+  --edge: #bfb0b7;
+  --field: #85717b;
+  --ink: #1f1519;
+  --muted: #5b4d54;
+  --faint: #6b5c64;
+
+  --sun: #b8402c;
+  --sun-lit: #a03421;
+  --on-sun: #ffffff;
+
+  --data: #a05f77;
+  --ok: #17693f;
+  --bad: #b4233a;
+  --warn: #855000;
+  --on-warn: #ffffff;
+  --wait: #675860;
+  --select: #f0cfd5;
+  --shade: rgb(31 21 25 / 0.45);
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%235b4d54' stroke-width='1.5'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E");
+
+  --rank-1: #675860;
+  --rank-2: #a83358;
+  --rank-3: #a4480f;
+  --rank-4: #7a5b00;
+  --rank-5: #13657c;
+
+  color-scheme: light;
+}
+
+/* The sun in another colour. */
+[data-accent="sunflower"] {
+  --sun: #f5cf5b;
+  --sun-lit: #fadd86;
+  --on-sun: #2a1f00;
+}
+[data-accent="acacia"] {
+  --sun: #9bd8a4;
+  --sun-lit: #b6e5bc;
+  --on-sun: #0c2412;
+}
+[data-accent="lagoon"] {
+  --sun: #8fd0dd;
+  --sun-lit: #aee0ea;
+  --on-sun: #08242b;
+}
+[data-accent="bougainvillea"] {
+  --sun: #ff9ec4;
+  --sun-lit: #ffb9d5;
+  --on-sun: #330a1d;
+}
+[data-accent="chalk"] {
+  --sun: #e9e2e4;
+  --sun-lit: #ffffff;
+  --on-sun: #1a1317;
+}
+[data-theme="day"][data-accent="sunflower"] {
+  --sun: #8a6100;
+  --sun-lit: #745100;
+  --on-sun: #ffffff;
+}
+[data-theme="day"][data-accent="acacia"] {
+  --sun: #2b6f3f;
+  --sun-lit: #215a32;
+  --on-sun: #ffffff;
+}
+[data-theme="day"][data-accent="lagoon"] {
+  --sun: #176a7e;
+  --sun-lit: #0f5667;
+  --on-sun: #ffffff;
+}
+[data-theme="day"][data-accent="bougainvillea"] {
+  --sun: #ad2a63;
+  --sun-lit: #932052;
+  --on-sun: #ffffff;
+}
+[data-theme="day"][data-accent="chalk"] {
+  --sun: #3a2c33;
+  --sun-lit: #241a1f;
+  --on-sun: #ffffff;
+}

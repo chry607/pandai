@@ -10,6 +10,7 @@ import { Track } from "@/components/track";
 import { fmtMinutes, fmtScore, fmtSeconds, fmtStamp } from "@/lib/format";
 import {
   pointsOf,
+  scoredThere,
   type Split,
   SPLITS,
   type Submission,
@@ -38,6 +39,7 @@ async function SubmissionView({ params }: Props) {
   if (!s) notFound();
   const points = await pointsOf(me, s);
   const others = s.user_id !== String(me.id);
+  const local = scoredThere(s);
   return (
     <>
       <Head
@@ -52,7 +54,8 @@ async function SubmissionView({ params }: Props) {
         }
         actions={
           <>
-            {me.isSetter && s.status === "done" && (
+            {/* What a student's computer scored, the judge has nothing to score with. */}
+            {me.isSetter && s.status === "done" && !local && (
               <ActionButton
                 action={rejudge.bind(null, s.id)}
                 label="Judge it again"
@@ -65,12 +68,17 @@ async function SubmissionView({ params }: Props) {
               />
             )}
             <a href={`/submissions/${s.id}/file`} className="button">
-              Download {s.kind === "run" ? s.filename : "the outputs"}
+              Download{" "}
+              {s.kind === "run" || local
+                ? s.filename
+                : "the file and its outputs"}
             </a>
           </>
         }
       >
-        {s.kind === "run" ? "Submitted" : "Run on their own computer"}{" "}
+        {s.kind === "run"
+          ? "Submitted"
+          : `Run on ${others ? "their" : "your"} own computer`}{" "}
         {fmtStamp(s.received_at)}
         {s.contest_start &&
           `, ${fmtMinutes((s.received_at.getTime() - s.contest_start.getTime()) / 60_000)} into the contest`}
@@ -124,13 +132,21 @@ function Result({ s, points }: { s: Submission; points: number | null }) {
               <Verdict s={s} />
               {s.verdict === "OK" && <Confetti id={s.id} />}
             </p>
-            {v?.raw != null && (
+            {s.score !== null && (
               <>
                 <p className="score" style={{ marginTop: 18 }}>
-                  {fmtScore(v.raw)}
+                  {fmtScore(s.score)}
                 </p>
                 <p className="muted" style={{ marginTop: 10 }}>
-                  {s.spec.metric} on validation, {s.spec.direction} is better
+                  {s.spec.metric} on{" "}
+                  {scoredThere(s) ? "the public data" : "validation"},{" "}
+                  {s.spec.direction} is better
+                  {scoredThere(s) && (
+                    <>
+                      .<br />
+                      Scored on that computer, not by the judge.
+                    </>
+                  )}
                 </p>
               </>
             )}

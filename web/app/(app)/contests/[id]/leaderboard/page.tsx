@@ -7,6 +7,7 @@ import { Tab } from "@/components/tab";
 import { callApi } from "@/lib/api";
 import { type Board, REPLAY } from "@/lib/board";
 import { fmtTime } from "@/lib/format";
+import { boardPeople } from "@/lib/people";
 import { type Contest, contest, isFrozen, phase } from "@/lib/play";
 import { requireUser } from "@/lib/user";
 
@@ -32,6 +33,20 @@ function explain(c: Contest, board: Board, seesAll: boolean) {
   return seesAll && isFrozen(c)
     ? "Live, on validation data. Students see the board as it was at the freeze."
     : "Live, on validation data. The final ranking uses the hidden test data.";
+}
+
+/** What the marks beside a name stand for; only those that are on the board. */
+function Legend({ board }: { board: Board }) {
+  const replay = board.rows.some((r) => r.id === REPLAY);
+  const guests = board.rows.some((r) => !r.official && r.id !== REPLAY);
+  if (!replay && !guests) return null;
+  return (
+    <p className="lede small" style={{ marginTop: 14 }}>
+      {guests &&
+        "* Out of competition: scored like everyone, with the place they would have had in brackets. They change nobody’s place, points or rating. "}
+      {replay && "# Your replay, which only you see."}
+    </p>
+  );
 }
 
 async function Leaderboard({ params, searchParams }: Props) {
@@ -61,6 +76,11 @@ async function Leaderboard({ params, searchParams }: Props) {
       </p>
     );
   const board = r.data;
+  const extra = await boardPeople(
+    me,
+    c,
+    board.rows.map((x) => x.id),
+  );
   return (
     <>
       {at === "running" && <Refresh />}
@@ -88,8 +108,9 @@ async function Leaderboard({ params, searchParams }: Props) {
             The first graded submission opens it.
           </p>
         ) : (
-          <BoardTable board={board} />
+          <BoardTable board={board} extra={extra} />
         )}
+        <Legend board={board} />
       </Section>
       {board.disqualified.length > 0 && (
         <Section title="Disqualified">
@@ -110,6 +131,8 @@ async function Leaderboard({ params, searchParams }: Props) {
           best submission if that is better. Under each score: how far into the
           contest it was sent, and out of how many. Equal totals are ranked by
           that time.
+          {c.rated &&
+            " Once the contest is final, the ranking moves everybody’s rating: beating people rated above you moves it most."}
         </p>
       </Section>
     </>

@@ -53,7 +53,7 @@ async function Bank() {
         {list.length === 0 ? (
           <p className="empty">
             <strong>Nothing is published yet.</strong>
-            Start from the example in tasks/tabular-demo, check it with icaic
+            Start from the example in tasks/tabular-demo, check it with pandai
             task test, then publish it.
           </p>
         ) : (

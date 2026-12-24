@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife } from "next/cache";
 import { cache } from "react";
 import { pool } from "@/lib/db";
+import type { Difficulty } from "@/lib/syllabus";
 import type { User } from "@/lib/user";
 
 /* What the arena shows: problems, contests, submissions. Read straight from the database, because
@@ -18,7 +19,7 @@ export type Spec = {
   time_limit_s: number;
   size_limit_mb: number;
   gpu: boolean;
-  /** Its hidden data is the answer, so it is scored on the student's machine only. */
+  /** Its hidden data is the answer: only the judge has it, so practice is scored on the public data. */
   interactive?: boolean;
   test_visibility: "hidden" | "after_submission" | "after_date";
   entry: string;
@@ -67,13 +68,28 @@ const PROBLEM = `t.id, t.title, v.id::text as version_id, v.version, v.hf_repo, 
 const IN_CONTEST = `exists (select 1 from contest_tasks ct join task_versions cv on cv.id = ct.task_version_id
   join contests c on c.id = ct.contest_id where cv.task_id = t.id and c.end_at > now())`;
 const STATE = `case when ${IN_CONTEST} then 'contest' when t.open_at is not null then 'open' else 'held' end as state`;
+/** Students may see it: open for practice and in no contest that is still to end. */
+export const OPEN_TASK = `(t.open_at is not null and not ${IN_CONTEST})`;
 /** The better of two extremes, whichever way the metric goes. */
 const best = (filter = "") =>
   `case when v.spec->>'direction' = 'higher' then max(raw) ${filter} else min(raw) ${filter} end`;
-const RAW = "(s.splits->'validation'->>'raw')::float8 as raw";
+/** A submission's one score: on validation, or on the public dev split in an interactive problem. */
+const SCORE = `coalesce(s.splits->'validation'->>'raw', s.splits->'dev'->>'raw')::float8`;
+/** Whether a contest submission counts for the others: not out of competition, not disqualified. */
+const OFFICIAL = `exists (select 1 from contest_official f where f.contest_id = s.contest_id
+  and f.participant_id = coalesce(s.team_id, s.user_id))`;
 
 export type Practice = Problem & {
   state: ProblemState;
+  /** Slugs of the syllabus (lib/syllabus.ts). A hint, so a contest never shows them. */
+  topics: string[];
+  difficulty: Difficulty | null;
+  /** On my list to come back to, and what I wrote down about it. */
+  saved: boolean;
+  note: string | null;
+  /** I reached the reference mark, in practice or in a finished contest (view cleared). */
+  cleared: boolean;
+  cleared_by: number;
   /** My practice on the current version. */
   runs: number;
   best: number | null;
@@ -82,18 +98,24 @@ export type Practice = Problem & {
   people: number;
 };
 
-const PRACTICE = `select ${PROBLEM}, ${STATE}, p.runs, p.mine as best, p.top, p.people,
+const PRACTICE = `select ${PROBLEM}, ${STATE}, p.runs, p.mine as best, p.top, p.people, t.topics, t.difficulty,
+    coalesce(n.saved, false) as saved, n.note,
+    exists (select 1 from cleared d where d.user_id = $1 and d.task_id = t.id) as cleared,
+    (select count(*)::int from cleared d where d.task_id = t.id) as cleared_by,
     (v.min_by_split->>'validation')::float8 as mn, (v.sc_by_split->>'validation')::float8 as sc
   from tasks t join task_versions v on v.id = t.current_version_id
+  left join problem_notes n on n.user_id = $1 and n.task_id = t.id
   cross join lateral (
     select count(*) filter (where user_id = $1)::int as runs, ${best("filter (where user_id = $1)")} as mine,
            ${best()} as top, count(distinct user_id) filter (where raw is not null)::int as people
-      from (select s.user_id, ${RAW} from submissions s where s.task_version_id = v.id
+      from (select s.user_id, ${SCORE} as raw from submissions s where s.task_version_id = v.id
               and s.contest_id is null and s.status = 'done' and s.counted) x) p`;
 
 type PracticeRow = Practice & { top: number | null; mn: number; sc: number };
 function practice({ top, mn, sc, ...p }: PracticeRow): Practice {
-  return { ...p, points: points(p.best, mn, sc, top, p.spec.direction) };
+  // Points need the baseline's score on the same data, and nobody ran it on the public split.
+  const raw = p.spec.interactive ? null : p.best;
+  return { ...p, points: points(raw, mn, sc, top, p.spec.direction) };
 }
 
 /** Published problems; students see only those open for practice. */
@@ -145,16 +167,19 @@ export type Contest = {
   finalized_at: Date | null;
   cap_cpu: number;
   cap_gpu: number;
+  /** Its final standings move ratings (individual contests only). */
+  rated: boolean;
   created_by: string | null;
   problems: number;
-  /** People who submitted; in a team contest, its teams. */
+  /** In a team contest its teams; else who registered, and from the start on who submitted. */
   participants: number;
 };
 
 const CONTEST = `select c.id::text, c.title, c.description, c.kind, c.start_at, c.end_at, c.freeze_at, c.finalized_at,
-    c.cap_cpu, c.cap_gpu, u.name as created_by,
+    c.cap_cpu, c.cap_gpu, c.rated and c.kind = 'individual' as rated, u.name as created_by,
     (select count(*)::int from contest_tasks x where x.contest_id = c.id) as problems,
     case when c.kind = 'team' then (select count(*)::int from contest_teams x where x.contest_id = c.id)
+         when c.start_at > now() then (select count(*)::int from contest_entries x where x.contest_id = c.id)
          else (select count(distinct s.user_id)::int from submissions s
                 where s.contest_id = c.id and s.status <> 'uploading') end as participants
   from contests c left join users u on u.id = c.created_by`;
@@ -200,6 +225,10 @@ export type Entry = {
   members: string[];
   /** Why they were taken out of the ranking. */
   disqualified: string | null;
+  /** False: out of competition (* on the leaderboard). Null: not registered. */
+  official: boolean | null;
+  /** They have submitted something, so only a setter can still change `official`. */
+  fixed: boolean;
 };
 
 /** Who I am in this contest. */
@@ -209,7 +238,7 @@ export const entry = cache(async (me: User, c: Contest): Promise<Entry> => {
     name: string;
     members: string[];
   }>(
-    `select t.id::text, t.name, array_agg(coalesce(u.name, u.student_number) order by u.name) as members
+    `select t.id::text, t.name, array_agg(u.display_name order by u.display_name) as members
        from contest_teams t join contest_team_members m on m.team_id = t.id join users u on u.id = m.user_id
       where t.contest_id = $1 and exists (select 1 from contest_team_members x
             where x.team_id = t.id and x.user_id = $2) group by t.id`,
@@ -217,15 +246,20 @@ export const entry = cache(async (me: User, c: Contest): Promise<Entry> => {
   );
   const team = c.kind === "team" ? rows[0] : undefined;
   const who = c.kind === "team" ? (team ? Number(team.id) : null) : me.id;
-  const out = await pool.query<{ reason: string }>(
-    "select reason from contest_disqualified where contest_id = $1 and participant_id = $2",
+  const { rows: how } = await pool.query<
+    Pick<Entry, "official" | "fixed" | "disqualified">
+  >(
+    `select d.reason as disqualified, e.official, exists (select 1 from submissions s where s.contest_id = $1
+              and coalesce(s.team_id, s.user_id) = $2 and s.status <> 'uploading') as fixed
+       from (select 1) x left join contest_disqualified d on d.contest_id = $1 and d.participant_id = $2
+       left join contest_entries e on e.contest_id = $1 and e.participant_id = $2`,
     [c.id, who],
   );
   return {
     who,
     team: team?.name ?? null,
     members: team?.members ?? [],
-    disqualified: out.rows[0]?.reason ?? null,
+    ...how[0],
   };
 });
 
@@ -279,8 +313,8 @@ export const contestProblems = cache(
        from contest_tasks ct join task_versions v on v.id = ct.task_version_id join tasks t on t.id = v.task_id
        cross join lateral (
          select count(*) filter (where who = $2)::int as used, ${best("filter (where who = $2)")} as mine,
-                ${best("filter (where who = $2 or $3::timestamptz is null or received_at < $3)")} as top
-           from (select coalesce(s.team_id, s.user_id) as who, s.received_at, ${RAW} from submissions s
+                ${best("filter (where who = $2 or official and ($3::timestamptz is null or received_at < $3))")} as top
+           from (select coalesce(s.team_id, s.user_id) as who, s.received_at, ${OFFICIAL} as official, ${SCORE} as raw from submissions s
                   where s.contest_id = ct.contest_id and s.task_version_id = v.id and s.counted
                     and s.status <> 'uploading') x) p
       where ct.contest_id = $1 order by ct.position`,
@@ -311,7 +345,7 @@ export type Clarification = {
 /** Announcements, public answers and my (team's) own questions. Setters see every question. */
 export async function clarifications(me: User, contestId: string) {
   const { rows } = await pool.query<Clarification>(
-    `select q.id::text, q.task_id, t.title as task_title, coalesce(u.name, u.student_number) as who,
+    `select q.id::text, q.task_id, t.title as task_title, u.display_name as who,
             q.user_id = $2 as mine, q.question, q.answer, q.public, q.asked_at, q.answered_at
        from clarifications q join users u on u.id = q.user_id left join tasks t on t.id = q.task_id
       where q.contest_id = $1 and ($3 or q.public or q.user_id = $2 or exists (
@@ -333,10 +367,12 @@ export type SplitResult = {
 };
 export type Submission = {
   id: string;
-  /** run: a file the judge ran. predictions: outputs of a run on the student's own machine. */
+  /** run: a file the judge ran. predictions: a practice run on the student's own machine. */
   kind: "run" | "predictions";
   user_id: string;
   who: string | null;
+  /** Behind a handle; problem setters only. */
+  real_name: string | null;
   team: string | null;
   task_id: string;
   task_title: string;
@@ -348,6 +384,7 @@ export type Submission = {
   status: "queued" | "running" | "done";
   verdict: string | null;
   splits: Partial<Record<Split, SplitResult>>;
+  score: number | null;
   error: string | null;
   traceback: string | null;
   wall_s: number | null;
@@ -364,10 +401,14 @@ export type Submission = {
   auto_selected: boolean;
 };
 
-const SUBMISSION = `select s.id::text, s.kind, s.user_id::text, coalesce(u.name, u.student_number) as who, g.name as team,
+/** Scored by the student's own machine on the public data: practice on an interactive problem. */
+export const scoredThere = (s: Submission) =>
+  s.kind === "predictions" && s.spec.interactive === true;
+
+const SUBMISSION = `select s.id::text, s.kind, s.user_id::text, u.display_name as who, case when u.handle is not null then u.name end as real_name, g.name as team,
     s.task_id, t.title as task_title, v.version, s.contest_id::text, c.title as contest_title,
-    c.start_at as contest_start, s.filename, s.status, s.verdict, coalesce(s.splits, '{}') as splits, s.error,
-    s.traceback, s.wall_s, s.peak_mb, false as rounded, s.counted, s.received_at, v.spec, v.min_by_split as baseline,
+    c.start_at as contest_start, s.filename, s.status, s.verdict, coalesce(s.splits, '{}') as splits,
+    ${SCORE} as score, s.error, s.traceback, s.wall_s, s.peak_mb, false as rounded, s.counted, s.received_at, v.spec, v.min_by_split as baseline,
     case v.spec->>'test_visibility' when 'after_submission' then true when 'hidden' then false
       else exists (select 1 from contests f join contest_tasks ft on ft.contest_id = f.id
              join task_versions fv on fv.id = ft.task_version_id
@@ -430,10 +471,10 @@ export async function pointsOf(me: User, s: Submission) {
   if (raw === null) return null;
   const { rows } = await pool.query<{ mn: number; sc: number; top: number }>(
     `select (v.min_by_split->>'validation')::float8 as mn, (v.sc_by_split->>'validation')::float8 as sc,
-            (select ${best()} from (select ${RAW} from submissions s where s.task_version_id = v.id
+            (select ${best()} from (select ${SCORE} as raw from submissions s where s.task_version_id = v.id
                 and s.status = 'done' and s.counted and s.contest_id is not distinct from o.contest_id
-                and (c.freeze_at is null or c.finalized_at is not null or $2 or s.received_at < c.freeze_at
-                     or coalesce(s.team_id, s.user_id) = coalesce(o.team_id, o.user_id))) x) as top
+                and (o.contest_id is null or coalesce(s.team_id, s.user_id) = coalesce(o.team_id, o.user_id) or ${OFFICIAL}
+                     and (c.freeze_at is null or c.finalized_at is not null or $2 or s.received_at < c.freeze_at))) x) as top
        from submissions o join task_versions v on v.id = o.task_version_id
        left join contests c on c.id = o.contest_id where o.id = $1`,
     [s.id, me.isSetter],
@@ -458,6 +499,7 @@ function redact(me: User, s: Submission): Submission {
     v === null ? null : Math.ceil(v / step) * step;
   return {
     ...s,
+    real_name: null,
     splits,
     error: error?.slice(0, 300) ?? null,
     traceback: s.traceback?.slice(-2500) ?? null,

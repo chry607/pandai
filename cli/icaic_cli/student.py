@@ -1,4 +1,4 @@
-"""What students run: get a problem, check it, practise on hidden inputs, submit to a mock."""
+"""What students run: get a problem, check it, submit it for practice or to a mock."""
 import contextlib
 import hashlib
 import json
@@ -37,7 +37,7 @@ def find_kit(target: str | None) -> tuple[Path, Path, dict]:
             if entry.suffix != Path(manifest["entry"]).suffix:
                 sys.exit(f"this problem wants a {Path(manifest['entry']).suffix} file, not {entry.name}")
             return kit, entry, manifest
-    sys.exit("this is not a problem folder: run `icaic get <problem>`, then work inside the folder it makes")
+    sys.exit("this is not a problem folder: run `pandai get <problem>`, then work inside the folder it makes")
 
 
 def get(a):
@@ -46,7 +46,7 @@ def get(a):
     if not a.task_id:
         for t in (tasks := api(cfg, "GET", "/tasks")["tasks"]):
             print(f"{t['id']:<28}{t['title']}{'  (GPU)' if t['gpu'] else ''}")
-        return print("Get one with `icaic get <name>`." if tasks else "No problems are open for practice yet.")
+        return print("Get one with `pandai get <name>`." if tasks else "No problems are open for practice yet.")
     query = f"?contest={a.contest}" if a.contest else ""
     task = api(cfg, "GET", f"/tasks/{urllib.parse.quote(a.task_id)}{query}")
     dest = (Path(a.into or ".") / task["id"]).resolve()
@@ -60,16 +60,15 @@ def get(a):
         new = _download_kit(task, Path(tmp))
         if not dest.exists():
             new.rename(dest)
-            print(f"{task['title']} is in {dest}\nWrite {task['spec']['entry']}, then `icaic test` there.")
+            print(f"{task['title']} is in {dest}\nWrite {task['spec']['entry']}, then `pandai test` there.")
         else:
             (new / task["spec"]["entry"]).unlink()
             shutil.rmtree(dest / ".icaic")
             shutil.rmtree(dest / "data" / "public", ignore_errors=True)
             shutil.copytree(new, dest, dirs_exist_ok=True)
             print(f"Updated {dest} to version {task['version']}. Your {task['spec']['entry']} was left alone.")
-    if not task["spec"].get("interactive"):
-        print("Then " + (f"`icaic submit` (contest {task['contest_id']})." if task["contest_id"]
-                         else "`icaic evaluate` for a score on the hidden inputs."))
+    print("Then `pandai submit`" + (f" (contest {task['contest_id']})." if task["contest_id"]
+                                   else " puts it on the website with its score."))
 
 
 def _download_kit(task: dict, tmp: Path) -> Path:
@@ -138,6 +137,18 @@ def private_folder():
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def _listed(cfg: dict, task: str) -> dict:
+    """The problem as the API lists it, or {}. For students it is there only while they can practise it:
+    not before it opens, and not before a contest with it is over."""
+    return next((t for t in api(cfg, "GET", "/tasks")["tasks"] if t["id"] == task), {})
+
+
+def _check_version(task: str, mine: str, newest: str):
+    if mine != newest:
+        sys.exit(f"A newer version of this problem is out. Run `pandai get {task}` in the folder above this one "
+                 "(it leaves your solution alone), then try again.")
+
+
 def _hidden_inputs(cfg: dict, task: str, version: str) -> dict:
     for _ in range(20):
         try:
@@ -150,9 +161,7 @@ def _hidden_inputs(cfg: dict, task: str, version: str) -> dict:
             time.sleep(15)
     else:
         sys.exit("the hidden inputs are still not ready; try again later")
-    if link["version"] != version:
-        sys.exit(f"A newer version of this problem is out. Run `icaic get {task}` in the folder above this one "
-                 "(it leaves your solution alone), then try again.")
+    _check_version(task, version, link["version"])
     return link
 
 
@@ -167,49 +176,74 @@ def _unpack_inputs(link: dict, dest: Path) -> dict[str, Path]:
 
 
 def evaluate(a):
-    """Practice. The solution runs here, on hidden inputs that are deleted as soon as the grader has
-    read them, before the solution starts. Only its outputs are uploaded; the judge has the labels."""
+    kit, entry, manifest = find_kit(a.target)
+    cfg = load_config()
+    practise(cfg, kit, entry, manifest, _listed(cfg, manifest["task"]))
+
+
+def practise(cfg: dict, kit: Path, entry: Path, manifest: dict, listed: dict, wait=True):
+    """Runs the solution here and puts it on the website with its score.
+
+    It runs on the hidden inputs, which are deleted as soon as the grader has read them, before the
+    solution starts. Its outputs go along with the file, and the judge scores them: it has the labels.
+    In an interactive problem the hidden data is the answer, so nobody gets it: that one runs on the
+    public dev split and is scored here."""
     from grader import local, verdicts
     from grader.sandbox import outputs_io
 
-    kit, entry, manifest = find_kit(a.target)
-    task = manifest["task"]
-    if manifest.get("interactive"):
-        sys.exit("In this problem the hidden data is the answer, so it is scored only on the public dev split: "
-                 "`icaic test`.")
-    cfg = load_config()
+    task, interactive = manifest["task"], listed.get("interactive", False)
+    grader, public = kit / ".icaic" / "grader.py", kit / "data" / "public"
+    code = entry.read_bytes()  # what runs now is what is sent, also if the file changes meanwhile
     with private_folder() as tmp:
-        link = _hidden_inputs(cfg, task, manifest["version"])
-        inputs = _unpack_inputs(link, tmp / "inputs")
-        *most, last = link["splits"]
-        print(f"Running {entry.name} on the hidden {', '.join(most)} and {last} inputs ...", flush=True)
-        run = local.run_harness(kit / ".icaic" / "grader.py", entry, kit / "data" / "public", inputs, tmp / "out",
-                                delete_inputs=True, show_output=True)
+        if interactive:
+            _check_version(task, manifest["version"], listed["version"])
+            inputs = {"dev": public / "dev" / "inputs"}
+            print(f"Running {entry.name} on the public data ...", flush=True)
+        else:
+            link = _hidden_inputs(cfg, task, manifest["version"])
+            inputs = _unpack_inputs(link, tmp / "inputs")
+            *most, last = link["splits"]
+            print(f"Running {entry.name} on the hidden {', '.join(most)} and {last} inputs ...", flush=True)
+        run = local.run_harness(grader, entry, public, inputs, tmp / "out", show_output=True, interactive=interactive,
+                                delete_inputs=not interactive)  # the public ones are the student's own files
         verdict, result = verdicts.classify(run)
+        if verdict == "OK" and interactive:
+            dev = verdicts.judge_split(verdicts.load_grader(grader), tmp / "out" / "outputs", "dev", public / "dev" / "labels")
+            verdict, result["error"] = dev["verdict"], dev["error"]
         if verdict != "OK":
             print(f"verdict: {verdict}\nerror: {result.get('error') or 'the process died (out of memory?)'}")
             if result.get("traceback"):
                 print(result["traceback"])
             sys.exit("Nothing was uploaded; this run does not count.")
         peak = result.get("peak_rss_mb")
-        print(f"Done in {result['wall_s']:.1f}s" + (f", {peak:.0f} MB" if peak else "")
-              + f" on this computer (in a contest the limit is {manifest['time_limit_s']}s). Uploading the outputs ...")
-        outputs = outputs_io.pack(tmp / "out" / "outputs", link["splits"], tmp / "outputs.zip")
+        print(f"Done in {result['wall_s']:.1f}s" + (f", {peak:.0f} MB" if peak else "") + " on this computer"
+              + ("" if interactive else f" (in a contest the limit is {manifest['time_limit_s']}s)")
+              + ". Sending it to the website ...")
+        file = tmp / manifest["entry"]
+        file.write_bytes(code)
+        if not interactive:
+            file = outputs_io.pack(tmp / "out" / "outputs", link["splits"], tmp / "practice.zip", file)
         slot = api(cfg, "POST", f"/tasks/{urllib.parse.quote(task)}/predictions", {
-            "version": link["version"], "size_bytes": outputs.stat().st_size,
-            "sha256": hashlib.sha256(outputs.read_bytes()).hexdigest(), "wall_s": result["wall_s"], "peak_mb": peak})
-        upload(slot, outputs)
+            "version": manifest["version"], "size_bytes": file.stat().st_size,
+            "sha256": hashlib.sha256(file.read_bytes()).hexdigest(), "wall_s": result["wall_s"], "peak_mb": peak,
+            "dev_score": dev["raw"] if interactive else None})
+        upload(slot, file)
         api(cfg, "POST", f"/submissions/{slot['id']}/submit")
-    show(cfg, slot["id"])
-    print(f"Scored practice runs left for this problem: {slot['left']}")
+    if wait:
+        show(cfg, slot["id"])
+    print(f"It is on the website, under Submissions. Practice runs left for this problem: {slot['left']}")
 
 
 # --- mocks and results ---------------------------------------------------------------------
 
 def submit(a):
+    """The judge runs files only during a contest, or for a problem setter who tests a problem."""
     kit, entry, manifest = find_kit(a.target)
-    data = entry.read_bytes()
     cfg = load_config()
+    if a.contest is None and (listed := _listed(cfg, manifest["task"])) and api(cfg, "GET", "/me")["role"] == "student":
+        print("No contest with this problem is running, so this is practice.")
+        return practise(cfg, kit, entry, manifest, listed, wait=not a.no_wait)
+    data = entry.read_bytes()
     slot = api(cfg, "POST", "/submissions", {
         "task_id": manifest["task"], "contest_id": a.contest, "filename": entry.name,
         "size_bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
@@ -218,7 +252,7 @@ def submit(a):
     left = "" if slot["left"] is None else f" {slot['left']} left for this problem."
     print(f"Submitted {entry.name}.{left}")
     if a.no_wait:
-        return print(f"See the result on the website or with `icaic result {slot['id']}`.")
+        return print(f"See the result on the website or with `pandai result {slot['id']}`.")
     show(cfg, slot["id"])
 
 
@@ -240,7 +274,7 @@ def show(cfg: dict, sid: str):
     counted = "" if r["counted"] else "  (the judge failed: not counted, submit again)"
     took = f"   {r['wall_s']:.1f}s" + (" on your computer" if r["kind"] == "predictions" else "") if r.get("wall_s") else ""
     print(f"verdict: {r['verdict']}{took}{counted}")
-    for split in ("prevalidation", "validation", "test"):
+    for split in ("dev", "prevalidation", "validation", "test"):
         if s := r["splits"].get(split):
             score = "" if s.get("raw") is None else f"{s['raw']:.6f}"
             print(f"  {split:<14} {s['verdict']:<6}{score}")
@@ -253,9 +287,9 @@ def status(a):
     rows = api(load_config(), "GET", f"/submissions?limit={a.n}")["submissions"]
     if not rows:
         return print("No submissions yet.")
-    print(f"{'when (UTC)':<18}{'problem':<26}{'where':<12}{'verdict':<10}{'validation':<14}id")
+    print(f"{'when (UTC)':<18}{'problem':<26}{'where':<12}{'verdict':<10}{'score':<14}id")
     for r in rows:
         where = f"contest {r['contest_id']}" if r["contest_id"] else "practice" if r["kind"] == "predictions" else "test run"
-        raw = (r["splits"].get("validation") or {}).get("raw")
+        raw = (r["splits"].get("validation") or r["splits"].get("dev") or {}).get("raw")
         print(f"{r['received_at'][:16].replace('T', ' '):<18}{r['task_id']:<26}{where:<12}"
               f"{r['verdict'] or r['status']:<10}{'' if raw is None else f'{raw:.6f}':<14}{r['id']}")

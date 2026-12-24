@@ -1,9 +1,8 @@
 # PandAI
 
-Where UP Diliman's ICAIC group practises: problems written by the coach, practice on your own machine, and timed mock contests judged like the real one.
+Where UP Diliman's ICAIC group practises: problems written by the coach, practice on your own machine, timed mock contests judged like the real one, and the things around them: ratings, a forum, study plans, notes on the whole syllabus.
 
-- **Students:** [docs/students.md](docs/students.md)
-- **Problem setters:** [docs/coach.md](docs/coach.md)
+- **Students and problem setters:** the guides are on the website, under **Syllabus**, together with a page on each area of the ICAIC syllabus. Their text is in [`web/content/`](web/content).
 - **How it works, what it costs and why:** [PLAN.md](PLAN.md)
 
 | Folder | What it is | Where it runs |
@@ -11,14 +10,14 @@ Where UP Diliman's ICAIC group practises: problems written by the coach, practic
 | `web/` | The website (Next.js) | Vercel |
 | `api/` | The API (FastAPI) and the database schema | Render |
 | `grader/` | The judge | Modal; the same harness runs on students' machines |
-| `cli/` | The `icaic` command | Students' and setters' computers |
+| `cli/` | The `pandai` command | Students' and setters' computers |
 | `tasks/` | Example problems | |
 | `dev/` | All of it on one computer, with demo data | Yours |
 
 The database and sign-in are on Neon, files on Cloudflare R2, student kits on Hugging Face.
 
 ## On your computer
-You need [uv](https://docs.astral.sh/uv/), Node 22 or newer, and Docker running. Once:
+You need [uv](https://docs.astral.sh/uv/), Node 22.13 or newer, and Docker running. Once:
 
 ```bash
 uv venv --python 3.13
@@ -52,15 +51,15 @@ To use the command line with the demo, make a token on its Command line page, th
 
 ```bash
 source .venv/bin/activate
-export ICAIC_API=http://localhost:8000 ICAIC_CONFIG=/tmp/icaic-demo.json
-icaic login
+export PANDAI_API=http://localhost:8000 PANDAI_CONFIG=/tmp/icaic-demo.json
+pandai login
 ```
 
 ## Put it online
 The settings each part needs are listed in [`.env.example`](.env.example) and [`web/.env.example`](web/.env.example).
 
 1. **Database.** `DATABASE_URL='…' make migrate`. It adds what is missing and can be run again at any time. In Neon Auth, trust the website's address exactly as the browser sends it: `https://site.example`, with no slash at the end.
-2. **Judge.** Make the Modal secret `icaic-hf` with `HF_TOKEN`, then `modal deploy grader/runner.py`. Once `tabular-demo` is published (`icaic task publish tasks/tabular-demo`, when everything below is up), check the judge with `modal run grader/runner.py::evil`: solutions that attack it, each with the verdict it must get (about $0.10).
+2. **Judge.** Make the Modal secret `icaic-hf` with `HF_TOKEN`, then `modal deploy grader/runner.py`. Once `tabular-demo` is published (`pandai task publish tasks/tabular-demo`, when everything below is up), check the judge with `modal run grader/runner.py::evil`: solutions that attack it, each with the verdict it must get (about $0.10).
 3. **Files.** Make a private R2 bucket, then in `api/`: `python admin.py r2-cors https://site.example`. List every address of the website; the command replaces the old list.
 4. **API.** [`render.yaml`](render.yaml) describes the service.
 5. **Website.** A Vercel project with `web` as its root directory.

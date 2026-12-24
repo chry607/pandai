@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Newsreader, Public_Sans } from "next/font/google";
 import { Suspense } from "react";
+import { applyLook } from "@/lib/prefs";
+import { isProduction } from "@/lib/site";
 import "./globals.css";
 import { TrackViews } from "./track-views";
 
@@ -20,19 +22,27 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: "#100b0e" };
 
-// Vercel sets VERCEL_ENV to "production" only for the production deployment;
-// the dev branch's preview deployments and local `next dev` get the bar.
-const isProduction = process.env.VERCEL_ENV === "production";
-
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      // What somebody chose on the account page comes before the first paint, from the script below.
+      data-theme="dusk"
+      data-accent="sunset"
+      data-motion="full"
+      suppressHydrationWarning
       className={`${publicSans.variable} ${newsreader.variable}`}
       style={
         isProduction ? undefined : ({ "--bar": "24px" } as React.CSSProperties)
       }
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{(${applyLook.toString()})()}catch{}`,
+          }}
+        />
+      </head>
       <body>
         {!isProduction && <div className="dev-bar">Development page</div>}
         {children}

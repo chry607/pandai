@@ -23,11 +23,7 @@ export function JobWord({ status }: { status: JobStatus }) {
 export function ProblemWord({ p }: { p: Problem }) {
   if (p.contest) return <Status tone="warn">In {p.contest}</Status>;
   if (p.open_at) return <Status tone="ok">Open for practice</Status>;
-  return (
-    <Status>
-      {p.spec?.interactive ? "Not open, practice only" : "Kept for a contest"}
-    </Status>
-  );
+  return <Status>Kept for a contest</Status>;
 }
 
 /** What 0 and 100 points stand for: the baseline's and the reference's score on each split. */

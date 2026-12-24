@@ -11,26 +11,21 @@
   animation: none;
 }
 /* Fixed reference points: the menu does not move with the pages. */
-::view-transition-group(side),
 ::view-transition-group(top) {
   z-index: 10;
   animation: none;
 }
-::view-transition-old(side),
 ::view-transition-old(top) {
   display: none;
 }
-::view-transition-new(side),
 ::view-transition-new(top) {
   animation: none;
 }
 /* Signing in or out: it comes and goes with the page. */
-::view-transition-old(side):only-child,
 ::view-transition-old(top):only-child {
   display: block;
   animation: fade-out 90ms ease-out both;
 }
-::view-transition-new(side):only-child,
 ::view-transition-new(top):only-child {
   animation: fade-in 220ms var(--ease-out) 50ms both;
 }
@@ -263,19 +258,19 @@
   }
 }
 
-/* Less motion: fades stay, travel goes. */
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation-duration: 0.01ms !important;
-    animation-delay: 0s !important;
-  }
-  ::view-transition-new(.swap),
-  ::view-transition-new(.forward),
-  ::view-transition-new(.back) {
-    animation: fade-in 160ms ease-out both !important;
-  }
+/* Less motion, because the device or the person asks for it (lib/prefs.ts): fades stay, travel goes. */
+[data-motion="less"]::view-transition-group(*),
+[data-motion="less"]::view-transition-old(*),
+[data-motion="less"]::view-transition-new(*) {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+}
+[data-motion="less"]::view-transition-new(.swap),
+[data-motion="less"]::view-transition-new(.forward),
+[data-motion="less"]::view-transition-new(.back) {
+  animation: fade-in 160ms ease-out both !important;
+}
+[data-motion="less"] {
   .sky-slabs.lit,
   .sky .run,
   .track .run,
@@ -299,7 +294,9 @@
     transition: none;
   }
   .sheet,
-  .sheet[open] {
+  .sheet[open],
+  .bulletin,
+  .bulletin[open] {
     transform: none;
     transition: none;
   }

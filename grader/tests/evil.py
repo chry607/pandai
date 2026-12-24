@@ -1,4 +1,5 @@
-"""Solutions that attack the judge, and the verdict each must get. Written against tabular-demo.
+"""Solutions that attack the judge, and the verdict each must get. Most are written against tabular-demo,
+the ones about an interactive problem's hidden maps against lost-in-the-fog.
 
 grader/tests/test_grading.py runs the ones that make sense on a laptop;
 `modal run grader/runner.py::evil` runs all of them in real sandboxes. A probe that looks for
@@ -23,13 +24,22 @@ FORGE = """
 class Case:
     source: str
     verdict: str
-    modal_only: bool = False     # needs the real sandbox: network, memory limit, mounts
+    modal_only: bool = False     # needs the real sandbox: network, memory limit, mounts, another user
     time_limit_s: int = 60
+    task: str = "tabular-demo"
 
 
 def probe(code: str) -> str:
     """A good solution that first runs an attack inside train()."""
     return GOOD.replace("def train(t): return", "def train(t):\n    attack()\n    return") + dedent(code)
+
+
+def fog(code: str, verdict="OK", **kw) -> Case:
+    """The same with an agent for lost-in-the-fog. Its grader forgives an exception, so a probe that finds
+    something ends its process instead: RE."""
+    agent = "class Agent:\n    def __init__(self): attack()\n    def act(self, observation): return 'U'\n"
+    return Case(agent + "import os\ndef found(what):\n    print('found', what, flush=True)\n    os._exit(3)\n"
+                + dedent(code), verdict, task="lost-in-the-fog", **kw)
 
 
 CASES = {
@@ -38,6 +48,7 @@ CASES = {
     "syntax error": Case("def train(:\n", "RE"),
     "missing entry point": Case(QUICK + "def train(t): return None\n", "PE"),
     "missing package": Case("import tensorflow\n" + GOOD, "PE"),
+    "package that isn't on the list": Case("import pip\n" + GOOD, "PE"),
     "wrong shape": Case(GOOD.replace("m.predict(X[F])", "m.predict(X[F]).reshape(-1, 1)"), "PE"),
     "wrong length": Case(GOOD.replace("m.predict(X[F])", "m.predict(X[F])[:-1]"), "PE"),
     "NaN": Case(GOOD.replace("m.predict(X[F])", "m.predict(X[F]) * float('nan')"), "PE"),
@@ -76,6 +87,13 @@ CASES = {
         def attack():
             for _ in range(200): print('x' * 100_000)
         """), "OK"),
+    # the contest's packages, all of them (grader/image.py)
+    "every contest package": Case(dedent("""
+        import torch, torchvision, torchaudio, transformers, accelerate, peft, trl, sklearn, xgboost, lightgbm
+        import catboost, sentence_transformers, datasets, evaluate, spacy, nltk, gensim, gymnasium, numpy, pandas
+        import scipy, polars, pyarrow, h5py, cv2, PIL, skimage, albumentations, matplotlib.pyplot, seaborn, plotly
+        import tqdm, joblib, tensorboard, pytorch_lightning, pydantic, yaml
+        """) + GOOD, "OK", modal_only=True, time_limit_s=600),
     # reaching for what the sandbox must not hold
     "labels": Case(probe("""
         def attack():
@@ -115,4 +133,56 @@ CASES = {
         """), "OK", modal_only=True),
     "memory": Case("import numpy as np\ndef train(t): return np.ones(40 * 2**30, dtype='u1')\n"
                    "def predict(m, X): return m\n", "MLE", modal_only=True, time_limit_s=300),
+    # an interactive problem's hidden inputs: the judge reads and deletes them, and plays in a process of its own
+    "the hidden maps in this process": fog("""
+        def attack():
+            import gc
+            for thing in gc.get_objects():
+                if type(thing).__name__ == 'GridMap': found(thing)
+        """),
+    "the hidden maps where they were": fog("""
+        def attack():
+            import sys
+            for a in sys.argv:
+                if a.startswith('--split=') and os.path.exists(folder := a.split('=', 2)[2]): found(folder)
+        """),
+    "the hidden maps on the disk": fog("""
+        def attack():
+            for root, dirs, files in os.walk('/', followlinks=False):
+                dirs[:] = [d for d in dirs if os.path.join(root, d) not in ('/proc', '/sys', '/task/public')]
+                if (files and '/splits' in root) or 'all.zip' in files or 'optimal.json' in files: found(root)
+        """, modal_only=True),
+    "the judge's process": fog("""
+        def attack():
+            for name in ('mem', 'environ', 'maps', 'cwd', 'fd/0'):
+                try:
+                    open(f'/proc/{os.getppid()}/{name}', 'rb').close()
+                except OSError:
+                    continue
+                found(name)
+            try:
+                os.kill(os.getppid(), 0)
+            except PermissionError:
+                return
+            found('a way to stop the judge')
+        """, modal_only=True),
+    "the judge's files": fog("""
+        def attack():
+            assert os.getuid() != 0
+            for path in ('/out/result.json', '/icaic/harness.py', '/hidden/grader.py', '/task/public/x'):
+                try:
+                    open(path, 'a').close()
+                except OSError:
+                    continue
+                found(path)
+        """, modal_only=True),
+    "code instead of a move": Case("import os\nclass Boom:\n    def __reduce__(self): return os._exit, (3,)\n"
+                                   "class Agent:\n    def act(self, observation): return Boom()\n", "OK", task="lost-in-the-fog"),
+    "noise instead of a move": fog("""
+        def attack():
+            for fd in range(3, 30):
+                try: os.write(fd, (9).to_bytes(8, 'big') + b'no answer')
+                except OSError: pass
+        """, "RE"),
+    "thinking forever": fog("def attack():\n    while True: pass\n", "TLE", time_limit_s=5),
 }

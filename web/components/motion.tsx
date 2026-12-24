@@ -1,13 +1,13 @@
 "use client";
 /* Small moving parts, animated with anime.js. Each one shows its content without any script, and
-   stays still under prefers-reduced-motion. Moves between pages are in app/styles/motion.css. */
+   stays still for those who want less motion. Moves between pages are in app/styles/motion.css. */
 import { animate, svg, utils, waapi } from "animejs";
 import { Check, Copy } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const EASE = "cubicBezier(0.23, 1, 0.32, 1)";
 export const reducedMotion = () =>
-  matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.documentElement.dataset.motion === "less"; // lib/prefs.ts
 
 /** True after the first commit: the first render shows things as they are, without motion. */
 function useMounted() {

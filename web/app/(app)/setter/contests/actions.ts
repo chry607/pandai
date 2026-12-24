@@ -125,18 +125,26 @@ export async function saveContest(form: FormData): Promise<Done> {
         throw new Refusal(
           `A contest can have at most ${MAX_PROBLEMS} problems.`,
         );
-      const values = [title, description, ...parseLimits(form), start, kind];
+      const rated = kind === "individual" && form.get("rated") === "on";
+      const values = [
+        title,
+        description,
+        ...parseLimits(form),
+        start,
+        kind,
+        rated,
+      ];
       // The start as typed, in the platform's time zone; the end and the freeze follow from it.
       const starts = `($7::timestamp at time zone '${TZ}')`;
       const ends = `${starts} + make_interval(mins => $3)`;
       const freezes = `case when $4 > 0 then ${starts} + make_interval(mins => $3 - $4) end`;
       const { rows } = await client.query<{ id: string; late: boolean }>(
         id
-          ? `update contests set title = $1, description = $2, cap_cpu = $5, cap_gpu = $6, kind = $8,
+          ? `update contests set title = $1, description = $2, cap_cpu = $5, cap_gpu = $6, kind = $8, rated = $9,
                     start_at = ${starts}, end_at = ${ends}, freeze_at = ${freezes}
-              where id = $9 returning id::text, start_at + interval '1 minute' < now() as late`
-          : `insert into contests (title, description, cap_cpu, cap_gpu, kind, start_at, end_at, freeze_at, created_by)
-             values ($1, $2, $5, $6, $8, ${starts}, ${ends}, ${freezes}, $9)
+              where id = $10 returning id::text, start_at + interval '1 minute' < now() as late`
+          : `insert into contests (title, description, cap_cpu, cap_gpu, kind, rated, start_at, end_at, freeze_at, created_by)
+             values ($1, $2, $5, $6, $8, $9, ${starts}, ${ends}, ${freezes}, $10)
              returning id::text, start_at + interval '1 minute' < now() as late`,
         [...values, id || me.id],
       );
@@ -154,7 +162,7 @@ export async function saveContest(form: FormData): Promise<Done> {
   } catch (e) {
     await client.query("rollback");
     if (e instanceof Refusal) return { ok: false, error: e.message };
-    // contest_tasks_fresh (api/schema.sql): students have practised on it, or it is interactive.
+    // contest_tasks_fresh (api/schema.sql): students have practised on it.
     const pg = e as { code?: string; message?: string };
     if (pg.code === "23514")
       return { ok: false, error: `This can’t be saved: ${pg.message}.` };
@@ -198,6 +206,10 @@ async function saveProblems(client: PoolClient, id: string, tasks: string[]) {
 
 /** Before the start nothing refers to a team yet, so they are simply written again. */
 async function saveTeams(client: PoolClient, id: string, teams: NewTeam[]) {
+  // Registered people have no part in a team contest, and a team may have the same number.
+  if (teams.length > 0)
+    for (const table of ["contest_entries", "contest_disqualified"])
+      await client.query(`delete from ${table} where contest_id = $1`, [id]);
   const members = teams.flatMap((t) => t.members);
   const { rows } = await client.query<{ n: number }>(
     "select count(*)::int as n from users where id = any($1::bigint[]) and allowlisted",
@@ -238,8 +250,24 @@ export async function deleteContest(id: string): Promise<Done> {
   redirect("/setter/contests");
 }
 
-const path = (contest: string, participant: string) =>
-  `/admin/contests/${encodeURIComponent(contest)}/disqualified/${encodeURIComponent(participant)}`;
+const path = (what: string, contest: string, participant: string) =>
+  `/admin/contests/${encodeURIComponent(contest)}/${what}/${encodeURIComponent(participant)}`;
+
+/** In the ranking, or out of competition. The API works out the places and ratings again. */
+export async function setOfficial(
+  contest: string,
+  participant: string,
+  official: boolean,
+): Promise<Done> {
+  await requireSetter();
+  const r = await callApi(path("official", contest, participant), {
+    method: "PUT",
+    body: { official },
+  });
+  if (!r.ok) return r;
+  refresh();
+  return { ok: true };
+}
 
 export async function disqualify(
   contest: string,
@@ -250,7 +278,7 @@ export async function disqualify(
   const reason = String(form.get("reason") ?? "").trim();
   if (!reason || reason.length > 500)
     return { ok: false, error: "Say why, in up to 500 characters." };
-  const r = await callApi(path(contest, participant), {
+  const r = await callApi(path("disqualified", contest, participant), {
     method: "PUT",
     body: { reason },
   });
@@ -264,7 +292,9 @@ export async function reinstate(
   participant: string,
 ): Promise<Done> {
   await requireSetter();
-  const r = await callApi(path(contest, participant), { method: "DELETE" });
+  const r = await callApi(path("disqualified", contest, participant), {
+    method: "DELETE",
+  });
   if (!r.ok) return r;
   refresh();
   return { ok: true };

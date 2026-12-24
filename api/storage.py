@@ -1,7 +1,7 @@
 """Cloudflare R2 (S3 API). The browser/CLI never gets R2 keys, only presigned URLs.
 
-    submissions/<id>/<entry>        what a student submitted to a contest
-    predictions/<id>.zip            outputs of a practice run
+    submissions/<id>/<entry>        a solution: submitted to a contest, or practice on an interactive problem
+    predictions/<id>.zip            other practice: the solution and its outputs
     inputs/<task>/<version>/*.zip   hidden inputs for practice, made on the first request
     task-packages/<job>.zip         a coach's upload, deleted once Modal has taken it: it holds labels
 """

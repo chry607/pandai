@@ -41,7 +41,9 @@ def test_only_inside_the_contest_window(world):
     ana = world.user("ana")
     assert ana.create("tab", world.contest(tv, start="1 hour")).status_code == 409
     assert ana.create("tab", world.contest(tv, start="-9 hours", end="-1 hour")).status_code == 409
-    assert ana.create("tab").status_code == 409                 # practice never runs on the judge
+    assert "open for practice yet" in ana.create("tab").json()["detail"]
+    world.task("opened")
+    assert "newest pandai" in ana.create("opened").json()["detail"]  # practice never runs on the judge
     assert ana.create("nope", world.contest(tv)).status_code == 404
 
 
@@ -316,6 +318,120 @@ def test_rejudge_reopens_and_refinalizes_the_contest(mock):
     assert {str(r["submission_id"]) for r in world.sql("select submission_id from selections")} >= {third}
 
 
+# ── official and out of competition ───────────────────────────────────────────
+
+def rating(world):
+    return {r["name"]: r["rating"] for r in world.sql(
+        "select name, rating from user_ratings join users on id = user_id")}
+
+
+def test_out_of_competition_changes_nothing_for_anyone(mock):
+    world, cid, ana, ben, coach = mock
+    graded(world, ana, cid, b"1", 10, validation=0.80, test=0.80)
+    graded(world, ben, cid, b"2", 20, validation=0.70, test=0.70)
+    before = standing(board(ana, cid))
+    dan = world.user("dan")
+    world.sql("insert into contest_entries (contest_id, participant_id, official) values (%s, %s, false)", cid, dan.id)
+    graded(world, dan, cid, b"3", 5, validation=0.75, test=0.99)
+    graded(world, coach, cid, b"4", 5, validation=0.94, test=0.94)      # a setter: * without asking for it
+    for _ in range(2):                                                  # live, then final
+        b = board(ana, cid)
+        assert {k: v for k, v in standing(b).items() if k in ("ana", "ben")} == before
+        assert {r["name"]: r["official"] for r in b["rows"]} == {"ana": True, "ben": True, "dan": False, "coach": False}
+        assert standing(b)["coach"] == (1, 100)                         # better than everyone, and nobody lost a point
+        world.end(cid)
+    # On test: ana 63.4921, ben 31.746 as before; dan's 0.99 is a 100 of his own.
+    assert {(r["name"], r["rank"]) for r in b["rows"]} == {("coach", 1), ("dan", 1), ("ana", 1), ("ben", 2)}
+    assert set(rating(world)) == {"ana", "ben"}
+
+
+def test_a_setter_decides_who_is_official(mock):
+    world, cid, ana, ben, coach = mock
+    graded(world, ana, cid, b"1", 10, validation=0.8, test=0.8)
+    graded(world, ben, cid, b"2", 20, validation=0.7, test=0.7)
+    graded(world, coach, cid, b"3", 20, validation=0.7, test=0.7)
+    world.end(cid)
+    first = board(ana, cid)
+    was = rating(world)
+    path = f"/admin/contests/{cid}/official/{ana.id}"
+    assert ben.put(path, {"official": False}).status_code == 403
+    assert coach.put(path, {"official": False}).status_code == 200
+    b = board(ben, cid)
+    assert [(r["name"], r["official"], r["rank"]) for r in b["rows"]][:2] == [("ana", False, 1), ("ben", True, 1)]
+    assert rating(world) == {}                                          # one person alone moves no rating
+    assert coach.put(path, {"official": True}).status_code == 200
+    assert board(ana, cid) == first and rating(world) == was
+    assert coach.put(f"/admin/contests/{cid}/official/{coach.id}", {"official": True}).status_code == 409
+    assert coach.put(f"/admin/contests/{cid}/official/999", {"official": True}).status_code == 404
+
+
+def test_ratings_follow_every_correction(world):
+    ana, ben, cai = (world.user(n) for n in ("ana", "ben", "cai"))
+    coach = world.user("coach", "coach")
+    cids, first = [], {}
+    for n in range(2):
+        cid = world.contest(world.task("tab", opened=False))
+        for i, (p, score) in enumerate(((ana, 0.9), (ben, 0.8), (cai, 0.7))):
+            first[p.name, n] = graded(world, p, cid, f"{n}{i}".encode(), 10, validation=score, test=score)
+        world.end(cid)
+        assert board(ana, cid)["mode"] == "final"
+        cids.append(cid)
+    both = rating(world)
+    assert both["ana"] > both["ben"] > both["cai"] and sum(both.values()) == pytest.approx(4500, abs=2)
+    rows = world.sql("select contest_id, before, after from ratings where user_id = %s order by contest_id", ana.id)
+    assert [r["before"] for r in rows] == [1500, rows[0]["after"]]      # the second starts where the first ended
+
+    # Ana's first result falls: both contests are worked out again.
+    assert coach.put(f"/admin/contests/{cids[0]}/disqualified/{ana.id}", {"reason": "x"}).status_code == 200
+    assert rating(world)["ana"] < both["ana"]
+    assert coach.delete(f"/admin/contests/{cids[0]}/disqualified/{ana.id}").status_code == 200
+    assert rating(world) == both
+    coach.post(f"/admin/submissions/{first['ana', 0]}/rejudge")
+    world.finish(first["ana", 0], validation=0.65, test=0.65)
+    assert board(ana, cids[0])["mode"] == "final"
+    assert rating(world)["ana"] < both["ana"]
+
+
+def test_some_contests_are_not_rated(mock):
+    world, cid, ana, ben, _ = mock
+    world.sql("update contests set rated = false")
+    graded(world, ana, cid, b"1", 10, validation=0.8, test=0.8)
+    graded(world, ben, cid, b"2", 20, validation=0.7, test=0.7)
+    world.end(cid)
+    assert board(ana, cid)["mode"] == "final" and rating(world) == {}
+
+
+def test_everyone_hears_their_result_once(mock):
+    world, cid, ana, ben, coach = mock
+    world.sql("update users set prefs = '{\"mute\": [\"contest\"]}' where id = %s", ben.id)
+    sid = graded(world, ana, cid, b"1", 10, validation=0.8, test=0.8)
+    graded(world, ben, cid, b"2", 20, validation=0.7, test=0.7)
+    graded(world, coach, cid, b"3", 20, validation=0.9, test=0.9)
+    world.end(cid)
+    board(ana, cid)
+    told = lambda: {r["user_id"]: r["text"] for r in world.sql("select user_id, text from notifications")}  # noqa: E731
+    mine = told()
+    assert mine[ana.id].startswith("Mock is final: you came 1st of 2. Your rating is 15")
+    assert mine[coach.id] == "Mock is final. Out of competition, you would have come 1st."
+    assert ben.id not in mine                                           # muted
+    world.sql("update notifications set read_at = now()")
+    coach.post(f"/admin/submissions/{sid}/rejudge")
+    world.finish(sid, validation=0.8, test=0.8)
+    assert board(ana, cid)["mode"] == "final" and told() == mine
+    assert not world.sql("select 1 from notifications where read_at is null")   # the same result is no news
+
+
+def test_names_never_give_away_the_student_number(world):
+    ana = world.user("ana")
+    tv = world.task("tab", opened=False)
+    cid = world.contest(tv)
+    world.sql("update users set name = null, student_number = '202400001' where id = %s", ana.id)
+    graded(world, ana, cid, b"1", 10, validation=0.8, test=0.8)
+    assert [r["name"] for r in board(ana, cid)["rows"]] == [f"Student {ana.id}"]
+    world.sql("update users set handle = 'ana_r' where id = %s", ana.id)
+    assert [r["name"] for r in board(ana, cid)["rows"]] == ["ana_r"]
+
+
 # ── teams ─────────────────────────────────────────────────────────────────────
 
 @pytest.fixture
@@ -345,6 +461,9 @@ def test_a_team_is_one_participant(teams):
     assert [(r["name"], r["members"], r["me"], r["cells"]["tab"]["tries"]) for r in rows] == [("Red", ["ben", "cai"], True, 2)]
     world.end(cid)
     assert standing(board(a, cid)) == {"Red": (1, 63.4921)}
+    assert world.sql("select * from ratings") == []                     # teams have none
+    told = {r["user_id"]: r["text"] for r in world.sql("select user_id, text from notifications")}
+    assert told == dict.fromkeys((b.id, c.id), "Mock is final: Red came 1st of 1.")
 
 
 def test_a_user_id_equal_to_a_team_id_gives_no_access(teams):

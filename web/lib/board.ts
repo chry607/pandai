@@ -9,6 +9,8 @@ export type Board = {
     name: string | null;
     members: string[] | null;
     me: boolean;
+    /** False: out of competition. Shown where they would stand, without taking anybody's place. */
+    official: boolean;
     rank: number;
     total: number;
     minutes: number;

@@ -13,15 +13,17 @@ The API calls:
 
 Volumes
   icaic-task-inputs   /<task>/<version>/{grader.py, task.yaml, public/, splits/<split>/}
-                      mounted read-only in that version's sandboxes, so student code can read all of it
+                      mounted read-only in that version's sandboxes, so student code can read all of
+                      it; of an interactive problem only public/ is mounted
                       /<task>/current.json     the published version
   icaic-task-labels   NEVER mounted in a sandbox, never exported
                       /<task>/<version>/<split>/
-                      /<task>/<version>.zip    the coach's package, for `icaic task pull`
+                      /<task>/<version>.zip    the coach's package, for `pandai task pull`
                       /<task>/<version>.json   the publish record, reference scores included
 """
 import dataclasses
 import hashlib
+import io
 import json
 import shutil
 import tempfile
@@ -42,9 +44,7 @@ SLACK_S = 60  # sandbox lifetime beyond the time limit: startup, output copy
 
 app = modal.App(APP_NAME)
 CONTEST = image.contest_image()
-RUNNER = (modal.Image.debian_slim(python_version=image.PYTHON)
-          .uv_pip_install(*image.PINS, "pyyaml==6.0.5", "pydantic==2.14.4", "huggingface_hub==2.8.0")
-          .add_local_python_source("grader"))
+RUNNER = CONTEST.add_local_python_source("grader")  # pyyaml, pydantic and huggingface_hub come with the list
 INPUTS = modal.Volume.from_name("icaic-task-inputs", create_if_missing=True)
 LABELS = modal.Volume.from_name("icaic-task-labels", create_if_missing=True)
 SANDBOX_DIR = Path(verdicts.__file__).resolve().parent / "sandbox"  # also right when run as /root/runner.py
@@ -54,25 +54,36 @@ PLATFORM = {"START_FAILED", "PREEMPTED", "MEMORY_CONTENTION", "PLATFORM_ERROR", 
 
 
 def _sandbox_run(spec, task_id, ver, files: dict[str, bytes], out_dir: Path) -> verdicts.RunInfo:
-    """One run of the harness in a fresh sandbox. Never raises: failures become RunInfo fields."""
+    """One run of the harness in a fresh sandbox. Never raises: failures become RunInfo fields.
+
+    The solution can read everything of the problem but its labels. In an interactive problem the hidden
+    inputs are the answer, so there it is only the public data: the harness gets a copy of the inputs, reads
+    and deletes it, and runs the solution as a user who can't look into the harness."""
     limit = spec.time_limit_s
     info = verdicts.RunInfo(out_dir=out_dir)
     sb = None
+    task, seen, options = "/task", {"/task": f"{task_id}/{ver}"}, []
+    if spec.interactive:
+        task, seen = "/hidden", {"/task/public": f"{task_id}/{ver}/public"}
+        options = ["--interactive", "--user", "nobody", "--delete-inputs"]
     try:
         sb = modal.Sandbox.create(
             app=modal.App.lookup(APP_NAME + "-sandboxes", create_if_missing=True),
             image=CONTEST, block_network=True, gpu="T4" if spec.gpu else None,
             cpu=(0.5, 4), memory=(2048, 32768), timeout=int(limit + SLACK_S * 3),
-            volumes={"/task": INPUTS.with_mount_options(read_only=True, sub_path=f"{task_id}/{ver}")})
+            volumes={at: INPUTS.with_mount_options(read_only=True, sub_path=path) for at, path in seen.items()})
         for name in ("harness.py", "outputs_io.py"):
             sb.filesystem.write_bytes((SANDBOX_DIR / name).read_bytes(), f"/icaic/{name}")
         for name, data in files.items():
             sb.filesystem.write_bytes(data, f"/submission/{name}")
+        if spec.interactive:
+            _copy_in(sb, Path(f"/inputs/{task_id}/{ver}"), task)
         start = time.monotonic()
         proc = sb.exec(
-            "python", "-I", "/icaic/harness.py", "--grader", "/task/grader.py",
-            "--entry", f"/submission/{spec.entry}", "--public", "/task/public", "--out", "/out",
-            "--time-limit", str(limit), *[f"--split={s}=/task/splits/{s}" for s in taskpkg.SPLITS],
+            "python", "-I", "/icaic/harness.py", "--grader", f"{task}/grader.py",
+            "--entry", f"/submission/{spec.entry}", "--public", "/task/public",
+            "--packages", ",".join(image.PINS), "--out", "/out",
+            "--time-limit", str(limit), *[f"--split={s}={task}/splits/{s}" for s in taskpkg.SPLITS], *options,
             workdir="/submission", timeout=int(limit + SLACK_S))
         info.exit_code = proc.wait()
         info.stderr_tail = proc.stderr.read()[-2000:]
@@ -92,6 +103,17 @@ def _sandbox_run(spec, task_id, ver, files: dict[str, bytes], out_dir: Path) -> 
         if sb is not None:
             sb.terminate()
     return info
+
+
+def _copy_in(sb, task_in: Path, dest: str):
+    """The grader and the hidden inputs onto the sandbox's own disk, where the harness can delete them."""
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in (task_in / "grader.py", *taskpkg.files(task_in / "splits")):
+            z.write(p, p.relative_to(task_in).as_posix())
+    sb.filesystem.write_bytes(data.getvalue(), f"{dest}/all.zip")
+    if sb.exec("sh", "-c", f"cd {dest} && python -I -m zipfile -e all.zip . && rm all.zip", timeout=300).wait():
+        raise modal.exception.ExecutionError("the hidden inputs could not be copied into the sandbox")
 
 
 def _termination_reason(sb, abnormal: bool, wait_s=30) -> str | None:
@@ -230,7 +252,7 @@ def release_kit(task_id: str) -> None:
         f"{HF_ORG}/icaic-{task_id}", repo_type="dataset", private=False)
 
 
-MAX_KIT_ZIP = 2**30  # larger kits are only offered file by file (`icaic get`)
+MAX_KIT_ZIP = 2**30  # larger kits are only offered file by file (`pandai get`)
 
 
 def _publish(src: Path, package: Path, api) -> dict:
@@ -344,17 +366,18 @@ def grade_file(task: str, solution: str):
 
 
 @app.local_entrypoint()
-def evil(task: str = "tabular-demo"):
-    """Run every attack in grader/tests/evil.py against a published task, in real sandboxes."""
+def evil():
+    """Run every attack in grader/tests/evil.py against the published sample problems, in real sandboxes."""
     from grader.tests.evil import CASES
 
-    ver = json.loads(b"".join(INPUTS.read_file(f"{task}/current.json")))["version"]
-    calls = {name: grade.spawn(task, ver, {"solution.py": c.source.encode()}, c.time_limit_s)
+    current = {task: json.loads(b"".join(INPUTS.read_file(f"{task}/current.json")))["version"]
+               for task in {c.task for c in CASES.values()}}
+    calls = {name: grade.spawn(c.task, current[c.task], {"solution.py": c.source.encode()}, c.time_limit_s)
              for name, c in CASES.items()}
     wrong = 0
     for name, call in calls.items():
         r = call.get()
         ok = r["verdict"] == CASES[name].verdict
         wrong += not ok
-        print(f"{'ok  ' if ok else 'FAIL'} {name:<24} {r['verdict']:<5} (expected {CASES[name].verdict})  {r['error'] or ''}"[:200])
+        print(f"{'ok  ' if ok else 'FAIL'} {name:<32} {r['verdict']:<5} (expected {CASES[name].verdict})  {r['error'] or ''}"[:200])
     raise SystemExit(f"{wrong} attack(s) got the wrong verdict" if wrong else 0)

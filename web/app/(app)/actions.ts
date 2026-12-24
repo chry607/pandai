@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { callApi } from "@/lib/api";
 import { auth } from "@/lib/auth/server";
 import { pool } from "@/lib/db";
+import { notify } from "@/lib/notifications";
 import { canReplay, contest, contestProblems, entry, phase } from "@/lib/play";
 import { requireSetter } from "@/lib/setter";
 import { requireUser } from "@/lib/user";
@@ -115,6 +116,8 @@ export async function startReplay(contestId: string): Promise<Done> {
 
 const text = (form: FormData, name: string) =>
   String(form.get(name) ?? "").trim();
+/** The start of it, for a notification. */
+const short = (s: string) => (s.length > 140 ? `${s.slice(0, 139)}…` : s);
 const MAX_TEXT = 2000;
 const MAX_OPEN = 5;
 
@@ -168,10 +171,27 @@ export async function answerQuestion(
   const answer = text(form, "answer");
   if (!answer || answer.length > MAX_TEXT)
     return { ok: false, error: `Write up to ${MAX_TEXT} characters.` };
-  await pool.query(
-    `update clarifications set answer = $2, public = $3, answered_at = now(), answered_by = $4 where id = $1`,
+  // Whoever asked, and in a team contest their team.
+  const { rows } = await pool.query<{
+    contest: string;
+    title: string;
+    people: string[];
+  }>(
+    `update clarifications q set answer = $2, public = $3, answered_at = now(), answered_by = $4
+       from contests c where q.id = $1 and c.id = q.contest_id
+     returning c.id::text as contest, c.title, array(select q.user_id::text union select b.user_id::text
+       from contest_team_members a join contest_team_members b on b.team_id = a.team_id
+      where a.contest_id = c.id and a.user_id = q.user_id) as people`,
     [id, answer, form.get("public") === "on", me.id],
   );
+  if (rows[0])
+    await notify(
+      rows[0].people,
+      "answer",
+      `answer:${id}`,
+      `Your question in ${rows[0].title} was answered: ${short(answer)}`,
+      `/contests/${rows[0].contest}/questions`,
+    );
   refresh();
   return { ok: true };
 }
@@ -184,10 +204,27 @@ export async function announce(
   const message = text(form, "message");
   if (!message || message.length > MAX_TEXT)
     return { ok: false, error: `Write up to ${MAX_TEXT} characters.` };
-  await pool.query(
+  const c = await contest(contestId);
+  if (!c) return { ok: false, error: "No such contest." };
+  const { rows } = await pool.query<{ id: string }>(
     `insert into clarifications (contest_id, task_id, user_id, answer, public, answered_at, answered_by)
-     values ($1, $2, $3, $4, true, now(), $3)`,
-    [contestId, await about(contestId, form), me.id, message],
+     values ($1, $2, $3, $4, true, now(), $3) returning id::text`,
+    [c.id, await about(c.id, form), me.id, message],
+  );
+  // It pops up for everybody else who may be working on it, registered or not.
+  const { rows: people } = await pool.query<{ id: string }>(
+    `select u.id::text from users u where u.id <> $3 and case when $2 then exists (
+         select 1 from contest_team_members m where m.contest_id = $1 and m.user_id = u.id)
+       else u.role = 'student' or exists (
+         select 1 from contest_entries e where e.contest_id = $1 and e.participant_id = u.id) end`,
+    [c.id, c.kind === "team", me.id],
+  );
+  await notify(
+    people.map((p) => p.id),
+    "announcement",
+    `announcement:${rows[0].id}`,
+    `${c.title}: ${message}`,
+    `/contests/${c.id}/questions`,
   );
   refresh();
   return { ok: true };
