@@ -5,7 +5,6 @@ import json
 import os
 import shutil
 import signal
-import subprocess
 import sys
 import tempfile
 import time
@@ -100,9 +99,14 @@ def _download_kit(task: dict, tmp: Path) -> Path:
 
 
 def test(a):
-    """The kit's own check.py: the judge's harness on the public dev split, without any network."""
+    """The kit's own check.py: the judge's harness on the public dev split, without any network. It keeps
+    the time limit itself; the memory limit is kept here."""
+    from grader import watch
     kit, entry, _ = find_kit(a.target)
-    sys.exit(subprocess.run([sys.executable, str(kit / "check.py"), str(entry)]).returncode)
+    done, stopped = watch.run([sys.executable, str(kit / "check.py"), str(entry)], memory=True)
+    if stopped:
+        sys.exit(f"verdict: MLE\nstopped: {watch.memory_text()}")
+    sys.exit(done.returncode)
 
 
 # --- practice ------------------------------------------------------------------------------
@@ -187,12 +191,14 @@ def practise(cfg: dict, kit: Path, entry: Path, manifest: dict, listed: dict, wa
     It runs on the hidden inputs, which are deleted as soon as the grader has read them, before the
     solution starts. Its outputs go along with the file, and the judge scores them: it has the labels.
     In an interactive problem the hidden data is the answer, so nobody gets it: that one runs on the
-    public dev split and is scored here."""
-    from grader import local, verdicts
+    public dev split and is scored here.
+    The judge's time and memory limits hold here too: a run that passes one is stopped."""
+    from grader import local, verdicts, watch
     from grader.sandbox import outputs_io
 
     task, interactive = manifest["task"], listed.get("interactive", False)
     grader, public = kit / ".icaic" / "grader.py", kit / "data" / "public"
+    limit = manifest["time_limit_s"]
     code = entry.read_bytes()  # what runs now is what is sent, also if the file changes meanwhile
     with private_folder() as tmp:
         if interactive:
@@ -204,21 +210,25 @@ def practise(cfg: dict, kit: Path, entry: Path, manifest: dict, listed: dict, wa
             inputs = _unpack_inputs(link, tmp / "inputs")
             *most, last = link["splits"]
             print(f"Running {entry.name} on the hidden {', '.join(most)} and {last} inputs ...", flush=True)
-        run = local.run_harness(grader, entry, public, inputs, tmp / "out", show_output=True, interactive=interactive,
+        print(f"It is stopped after {limit}s or at {watch.memory_limit_mb() / 1024:.0f} GB of memory.", flush=True)
+        run = local.run_harness(grader, entry, public, inputs, tmp / "out", time_limit=limit, show_output=True,
+                                interactive=interactive,
                                 delete_inputs=not interactive)  # the public ones are the student's own files
         verdict, result = verdicts.classify(run)
         if verdict == "OK" and interactive:
             dev = verdicts.judge_split(verdicts.load_grader(grader), tmp / "out" / "outputs", "dev", public / "dev" / "labels")
             verdict, result["error"] = dev["verdict"], dev["error"]
         if verdict != "OK":
-            print(f"verdict: {verdict}\nerror: {result.get('error') or 'the process died (out of memory?)'}")
+            why = (f"stopped: {watch.memory_text()}" if run.oom else
+                   f"stopped: it ran longer than this problem's {limit}s" if verdict == "TLE" else
+                   f"error: {result.get('error') or 'the process died (out of memory?)'}")
+            print(f"verdict: {verdict}\n{why}")
             if result.get("traceback"):
                 print(result["traceback"])
             sys.exit("Nothing was uploaded; this run does not count.")
         peak = result.get("peak_rss_mb")
-        print(f"Done in {result['wall_s']:.1f}s" + (f", {peak:.0f} MB" if peak else "") + " on this computer"
-              + ("" if interactive else f" (in a contest the limit is {manifest['time_limit_s']}s)")
-              + ". Sending it to the website ...")
+        print(f"Done in {result['wall_s']:.1f}s of {limit}s" + (f", {peak:.0f} MB" if peak else "")
+              + " on this computer. Sending it to the website ...")
         file = tmp / manifest["entry"]
         file.write_bytes(code)
         if not interactive:
@@ -231,7 +241,9 @@ def practise(cfg: dict, kit: Path, entry: Path, manifest: dict, listed: dict, wa
         api(cfg, "POST", f"/submissions/{slot['id']}/submit")
     if wait:
         show(cfg, slot["id"])
-    print(f"It is on the website, under Submissions. Practice runs left for this problem: {slot['left']}")
+    print("It is on the website, under Submissions.")
+    if slot.get("note"):  # a virtual mock is on
+        print(slot["note"])
 
 
 # --- mocks and results ---------------------------------------------------------------------

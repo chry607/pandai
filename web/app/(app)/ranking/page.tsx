@@ -103,8 +103,8 @@ async function Ranking({ searchParams }: PageProps<"/ranking">) {
             Everybody starts at {START}. Before a contest, the ratings say which
             place each person can expect. Finish higher and yours rises, finish
             lower and it falls, by more the bigger the surprise. What one person
-            gains, others lose. Contests in teams, replays and results out of
-            competition don’t count.
+            gains, others lose. Contests in teams, virtual mocks and results out
+            of competition don’t count.
           </p>
         </Section>
       </aside>

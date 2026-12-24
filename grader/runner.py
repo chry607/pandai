@@ -70,7 +70,7 @@ def _sandbox_run(spec, task_id, ver, files: dict[str, bytes], out_dir: Path) -> 
         sb = modal.Sandbox.create(
             app=modal.App.lookup(APP_NAME + "-sandboxes", create_if_missing=True),
             image=CONTEST, block_network=True, gpu="T4" if spec.gpu else None,
-            cpu=(0.5, 4), memory=(2048, 32768), timeout=int(limit + SLACK_S * 3),
+            cpu=(0.5, 4), memory=(2048, image.MEMORY_MB), timeout=int(limit + SLACK_S * 3),
             volumes={at: INPUTS.with_mount_options(read_only=True, sub_path=path) for at, path in seen.items()})
         for name in ("harness.py", "outputs_io.py"):
             sb.filesystem.write_bytes((SANDBOX_DIR / name).read_bytes(), f"/icaic/{name}")

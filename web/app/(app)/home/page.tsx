@@ -20,6 +20,7 @@ import {
   phase,
   type Practice as Problem,
   problems,
+  replaysOn,
   submissions,
 } from "@/lib/play";
 import { DIFFICULTY } from "@/lib/syllabus";
@@ -43,10 +44,13 @@ export default function HomePage() {
 async function Today() {
   await connection();
   const me = await requireUser();
-  const c = await liveContest();
+  const [c, virtual] = await Promise.all([liveContest(), replaysOn(me)]);
   return (
     <>
       <Head title={fmtDate(new Date())} />
+      {virtual.map((v) => (
+        <RunningContest key={v.id} me={me} c={v} virtual />
+      ))}
       {!c ? (
         <p className="empty">
           <strong>No contest this week.</strong>

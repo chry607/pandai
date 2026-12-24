@@ -66,26 +66,21 @@ function Frame({
 async function menu(me: User): Promise<NavGroup[]> {
   const groups: NavGroup[] = [
     {
-      title: "Arena",
+      title: "Practise",
       items: [
         { href: "/problems", label: "Problems" },
-        { href: "/contests", label: "Contests" },
-      ],
-    },
-    {
-      title: "Learn",
-      items: [
-        { href: "/syllabus", label: "Syllabus" },
         { href: "/plans", label: "Study plans" },
+        { href: "/syllabus", label: "Syllabus" },
       ],
     },
     {
-      title: "People",
+      title: "Compete",
       items: [
+        { href: "/contests", label: "Contests" },
         { href: "/ranking", label: "Ranking" },
-        { href: "/forum", label: "Forum" },
       ],
     },
+    { title: "Talk", items: [{ href: "/forum", label: "Forum" }] },
   ];
   if (me.isSetter)
     groups.push({
@@ -111,6 +106,10 @@ async function menu(me: User): Promise<NavGroup[]> {
         { href: "/admin/database", label: "Database" },
       ],
     });
+  groups.push({
+    title: "PandAI",
+    items: [{ href: "/about", label: "About" }],
+  });
   return groups;
 }
 
@@ -137,7 +136,6 @@ async function Shell() {
     { href: "/submissions", label: "Submissions" },
     { href: "/tokens", label: "Command line" },
     { href: "/account", label: "Your account" },
-    { href: "/about", label: "About PandAI" },
   ];
   const who = (
     <>

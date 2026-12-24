@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 import Link from "next/link";
 import { fmtScore, plural } from "@/lib/format";
-import { MAX_PRACTICE, type Practice } from "@/lib/play";
+import type { Practice } from "@/lib/play";
 import { DIFFICULTY } from "@/lib/syllabus";
 import { Status } from "./status";
 import { Track } from "./track";
@@ -78,9 +78,7 @@ export function PracticeRow({
       <td className="num" data-m="value">
         {fmtScore(p.best)}
       </td>
-      <td className="num">
-        {p.runs} of {MAX_PRACTICE}
-      </td>
+      <td className="num">{p.runs}</td>
       <td className="num">
         {p.spec.interactive
           ? `${p.people} tried`

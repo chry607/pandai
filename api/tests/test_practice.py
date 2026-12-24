@@ -127,7 +127,7 @@ def test_an_interactive_problem_takes_the_file_with_its_score(world):
 
     slot = ana.post("/tasks/fog/predictions", body).json()
     sid, key = slot["id"], f"submissions/{slot['id']}/solution.py"
-    assert (slot["upload_url"], slot["left"]) == (f"put:{key}", 29)
+    assert (slot["upload_url"], slot["left"]) == (f"put:{key}", None)
     assert ana.post(f"/submissions/{sid}/submit").status_code == 409                  # nothing was uploaded yet
     assert ana.get("/submissions").json()["submissions"] == []
     world.bucket.files[key] = b"x = 1"
@@ -165,15 +165,14 @@ def test_predictions_need_the_hidden_inputs_of_that_version(world):
     assert ana.post("/tasks/tab/predictions", body | {"size_bytes": 51 * 2**20}).status_code == 422
 
 
-def test_practice_limits(world, monkeypatch):
-    import quotas
-    monkeypatch.setattr(quotas, "MAX_PRACTICE", 2)
+def test_practice_has_no_submission_limit(world):
     world.task("tab")
     ana = world.user("ana")
-    assert ana.practise("tab", content=b"1").json()["left"] == 1
+    for n in range(35):
+        r = ana.practise("tab", content=b"%d" % n).json()
+        assert (r["left"], r["note"]) == (None, None)
+        world.sql("update submissions set received_at = received_at - interval '20 minutes'")  # the rate limit stays
     assert "already submitted" in ana.practise("tab", content=b"1").json()["detail"]
-    ana.practise("tab", content=b"2")
-    assert "all 2" in ana.practise("tab", content=b"3").json()["detail"]
 
 
 def test_practice_scoring_ignores_the_budget_guard(world, monkeypatch):

@@ -22,8 +22,10 @@ import {
   entry,
   isFrozen,
   phase,
+  isOn,
   type Replay,
   replay,
+  sentIn,
   submissions,
 } from "@/lib/play";
 import { requireUser } from "@/lib/user";
@@ -63,18 +65,13 @@ async function Top({ params }: { params: Props["params"] }) {
     at === "final" ? replay(me, c) : undefined,
   ]);
   const started = at !== "upcoming";
-  // While my replay is on, the clock and the sky are its own.
-  const on = again && again.ends_at > now ? again : undefined;
+  // While my virtual mock is on, the clock and the sky are its own.
+  const on = isOn(again, now) ? again : undefined;
   const { start_at, end_at } = on
     ? { start_at: on.started_at, end_at: on.ends_at }
     : c;
   const mine = await submissions(me, { contestId: on ? null : c.id });
-  const shown = on
-    ? mine.filter(
-        (s) =>
-          s.received_at >= start_at && problems.some((p) => p.id === s.task_id),
-      )
-    : mine;
+  const shown = on ? sentIn(on, problems, mine) : mine;
   // Setters count what still needs an answer; students what they can read.
   const count = me.isSetter
     ? questions.filter((q) => !q.answered_at).length
@@ -88,7 +85,7 @@ async function Top({ params }: { params: Props["params"] }) {
           <span className="row" style={{ gap: "4px 16px" }}>
             {on ? (
               <Status tone="ok" busy>
-                Your replay is on
+                Your virtual mock is on
               </Status>
             ) : (
               <PhaseWord c={c} />
@@ -110,7 +107,7 @@ async function Top({ params }: { params: Props["params"] }) {
               now={now.toISOString()}
               label={
                 on
-                  ? "left in your replay"
+                  ? "left in your virtual mock"
                   : started
                     ? "left"
                     : "until it starts"
@@ -151,11 +148,18 @@ async function Top({ params }: { params: Props["params"] }) {
         !who.fixed &&
         !who.disqualified && <EntryNote me={me} c={c} who={who} />}
       {(again || canReplay(c, problems)) && (
-        <ReplayNote c={c} again={again} on={on !== undefined}>
+        <ReplayNote
+          c={c}
+          again={again}
+          on={on !== undefined}
+          unranked={problems
+            .filter((p) => p.spec.interactive)
+            .map((p) => p.letter)}
+        >
           {canReplay(c, problems) && (
             <ActionButton
               action={startReplay.bind(null, c.id)}
-              label={again ? "Start over" : "Start a replay"}
+              label={again ? "Start over" : "Start a virtual mock"}
               busy="Starting…"
               confirm={
                 on && "Start over? What you have sent so far stops counting."
@@ -197,16 +201,19 @@ async function Top({ params }: { params: Props["params"] }) {
   );
 }
 
-/** A finished contest can be done over, on one's own clock. */
+/** A finished contest can be done as a virtual mock: on one's own clock, with its limits. */
 function ReplayNote({
   c,
   again,
   on,
+  unranked,
   children,
 }: {
   c: Contest;
   again?: Replay;
   on: boolean;
+  /** Letters of the interactive problems: practice scores them on public data only. */
+  unranked: string[];
   children: React.ReactNode;
 }) {
   const length = fmtLength(c.end_at.getTime() - c.start_at.getTime());
@@ -214,10 +221,12 @@ function ReplayNote({
     <div className="note note-action">
       <p>
         {on
-          ? "Practise the problems as usual. The runs you send before the clock stops are ranked on the leaderboard, where only you see them."
+          ? "Submit before the clock stops: each problem has the contest’s submission limit. The leaderboard ranks you among the final standings, and only you see that."
           : again
-            ? `Your replay ended ${fmtStamp(again.ends_at)}. The leaderboard shows where it would have ranked.`
-            : `Do it over on your own clock: the practice runs you send within ${length} are ranked among the final standings. Only you see that.`}
+            ? `Your virtual mock ended ${fmtStamp(again.ends_at)}. The leaderboard shows where it would have ranked.`
+            : `Take this contest as a virtual mock: ${length} on your own clock, with its submission limits, ranked among the final standings. Only you see that.`}
+        {unranked.length > 0 &&
+          ` ${unranked.join(", ")} can’t be ranked, because it is scored on public data.`}
       </p>
       {children}
       {on && <Refresh />}

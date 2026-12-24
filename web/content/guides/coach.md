@@ -215,7 +215,7 @@ If a solution can be judged without watching it act, a normal problem is simpler
 - **Versions.** Each problem is pinned to its current version when you save. Republishing later doesn't change a contest that has started.
 - **Hidden until the start.** Students can't practise or see the problems before. After the end they open for practice by themselves, unless another contest that hasn't ended uses them too.
 - **What you can still change.** Before the start: everything. While it runs: the title, note, length, freeze and submission limits. Afterwards: the title and note. A contest nobody has submitted to can be deleted.
-- **Submissions.** 10 for a CPU problem and 6 for a GPU problem to begin with, per person or per team. Every run costs judge time, on a GPU the most. Practice costs almost nothing.
+- **Submissions.** 10 for a CPU problem and 6 for a GPU problem to begin with, per person or per team. Every run costs judge time, on a GPU the most. Practice costs almost nothing and has no limit. A [virtual mock](/contests) of a finished contest keeps its limits.
 - **Teams.** Exactly three people, set before the start. A team is one participant: its members share the submissions, the limit and the finals.
 - **During the contest** the leaderboard uses validation scores. After the freeze students see it as it was then; you always see it live, and can switch to the students' view.
 - **Announcements and questions.** Students ask on the contest's **Questions** tab. You answer there, to the one who asked or to everyone. An announcement pops up on every participant's screen, whatever page they are on.
@@ -232,7 +232,7 @@ Your contest page lists every submission (who, problem, verdict, scores, finals)
 | Official | a place | yes | yes, if the contest is rated |
 | Out of competition (`*`) | the place it would have had, in brackets | no | no |
 | Disqualified | hidden, and can't submit any more | no | no |
-| A replay (`#`) | only its owner sees it | no | no |
+| A virtual mock (`#`) | only its owner sees it | no | no |
 
 Students are official unless they choose otherwise before their first submission. You and other setters are always out of competition, so you can try a contest without spoiling it. On the contest's page you can move a student out of competition and back, disqualify somebody, and put them back. Places, points and ratings are worked out again each time.
 

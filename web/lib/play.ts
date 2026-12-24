@@ -25,9 +25,6 @@ export type Spec = {
   entry: string;
 };
 
-/** Practice runs per person and problem version (api/quotas.py). */
-export const MAX_PRACTICE = 30;
-
 /** 0 at the baseline; 100 at the reference mark or the best run, whichever is better. */
 function points(
   raw: number | null,
@@ -263,16 +260,40 @@ export const entry = cache(async (me: User, c: Contest): Promise<Entry> => {
   };
 });
 
-/** A finished contest on my own clock: practice runs I send while it lasts are ranked in it. */
+/** A virtual mock: a finished contest on my own clock. The practice runs I send while it lasts are
+    ranked in it, up to the contest's submission limit. */
 export type Replay = { started_at: Date; ends_at: Date };
-export async function replay(me: User, c: Contest) {
+export const isOn = (r: Replay | undefined, now = new Date()) =>
+  r !== undefined && r.ends_at > now;
+export const replay = cache(async (me: User, c: Contest) => {
   const { rows } = await pool.query<Replay>(
     `select r.started_at, r.started_at + (c.end_at - c.start_at) as ends_at
        from replays r join contests c on c.id = r.contest_id where r.contest_id = $1 and r.user_id = $2`,
     [c.id, me.id],
   );
   return rows[0] as Replay | undefined;
+});
+/** The contests I am doing as a virtual mock right now, the last one started first. */
+export async function replaysOn(me: User) {
+  const { rows } = await pool.query<Contest>(
+    `select q.* from (${CONTEST}) q join replays r on r.contest_id = q.id::bigint
+      where r.user_id = $1 and r.started_at + (q.end_at - q.start_at) > now() order by r.started_at desc`,
+    [me.id],
+  );
+  return rows;
 }
+/** Of my practice runs, those sent in this virtual mock. */
+export const sentIn = (
+  r: Replay,
+  problems: ContestProblem[],
+  runs: Submission[],
+) =>
+  runs.filter(
+    (s) =>
+      s.received_at >= r.started_at &&
+      s.received_at <= r.ends_at &&
+      problems.some((p) => p.id === s.task_id),
+  );
 /** Its problems can be practised, as they were in the contest and with their test scores. */
 export const canReplay = (c: Contest, problems: ContestProblem[]) =>
   phase(c) === "final" &&
@@ -294,10 +315,11 @@ export type ContestProblem = Problem & {
   points: number | null;
 };
 
-/** The contest's problems, at the versions it pinned, with where I stand on each. */
+/** The contest's problems, at the versions it pinned, with where I stand on each: in the contest, or in
+    my virtual mock of it. */
 export const contestProblems = cache(
-  async (me: User, c: Contest): Promise<ContestProblem[]> => {
-    const { who } = await entry(me, c);
+  async (me: User, c: Contest, mock?: Replay): Promise<ContestProblem[]> => {
+    const who = mock ? me.id : (await entry(me, c)).who;
     // The freeze hides later scores of others, also inside my points.
     const hideAfter = isFrozen(c) && !me.isSetter ? c.freeze_at : null;
     const { rows } = await pool.query<
@@ -314,17 +336,36 @@ export const contestProblems = cache(
        cross join lateral (
          select count(*) filter (where who = $2)::int as used, ${best("filter (where who = $2)")} as mine,
                 ${best("filter (where who = $2 or official and ($3::timestamptz is null or received_at < $3))")} as top
-           from (select coalesce(s.team_id, s.user_id) as who, s.received_at, ${OFFICIAL} as official, ${SCORE} as raw from submissions s
+           from (select case when $4::timestamptz is null then coalesce(s.team_id, s.user_id) end as who, s.received_at,
+                        ${OFFICIAL} as official, ${SCORE} as raw from submissions s
                   where s.contest_id = ct.contest_id and s.task_version_id = v.id and s.counted
-                    and s.status <> 'uploading') x) p
+                    and s.status <> 'uploading'
+                 union all
+                 select $2, m.received_at, false, m.raw
+                   from (select s.received_at, ${SCORE} as raw, row_number() over (order by s.received_at) as n
+                           from submissions s where s.contest_id is null and s.user_id = $2 and s.task_version_id = v.id
+                            and s.counted and s.status <> 'uploading' and s.received_at between $4 and $5) m
+                  where m.n <= case when (v.spec->>'gpu')::boolean then $6::int else $7::int end) x) p
       where ct.contest_id = $1 order by ct.position`,
-      [c.id, who, hideAfter],
+      [
+        c.id,
+        who,
+        hideAfter,
+        mock?.started_at ?? null,
+        mock?.ends_at ?? null,
+        c.cap_gpu,
+        c.cap_cpu,
+      ],
     );
     return rows.map(({ top, mn, sc, ...p }, i) => ({
       ...p,
       letter: String.fromCharCode(65 + i),
       cap: p.spec.gpu ? c.cap_gpu : c.cap_cpu,
-      points: points(p.best, mn, sc, top, p.spec.direction),
+      // In a virtual mock an interactive problem is scored on the public data: no points for that.
+      points:
+        mock && p.spec.interactive
+          ? null
+          : points(p.best, mn, sc, top, p.spec.direction),
     }));
   },
 );

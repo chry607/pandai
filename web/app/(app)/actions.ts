@@ -102,7 +102,10 @@ export async function startReplay(contestId: string): Promise<Done> {
   const me = await requireUser();
   const c = await contest(contestId);
   if (!c || !canReplay(c, await contestProblems(me, c)))
-    return { ok: false, error: "This contest can’t be replayed now." };
+    return {
+      ok: false,
+      error: "You can’t start a virtual mock of this contest now.",
+    };
   await pool.query(
     `insert into replays (contest_id, user_id) values ($1, $2)
      on conflict (contest_id, user_id) do update set started_at = now()`,

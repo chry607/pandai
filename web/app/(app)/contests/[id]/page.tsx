@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ViewTransition } from "react";
 import { Finals } from "@/components/finals";
+import { Command } from "@/components/motion";
 import { PackageDocs } from "@/components/package-docs";
 import { Facts, Section } from "@/components/page";
 import { ProblemBody } from "@/components/problem";
@@ -20,7 +21,10 @@ import {
   contestProblems,
   type Entry,
   entry,
+  isOn,
   phase,
+  replay,
+  sentIn,
   submissions,
 } from "@/lib/play";
 import { requireUser, type User } from "@/lib/user";
@@ -44,7 +48,9 @@ async function Arena({ params, searchParams }: Props) {
   if (at === "upcoming" && !me.isSetter)
     return <Before me={me} c={c} who={who} />;
 
-  const problems = await contestProblems(me, c);
+  const last = at === "final" ? await replay(me, c) : undefined;
+  const mock = isOn(last) ? last : undefined;
+  const problems = await contestProblems(me, c, mock);
   const sp = await searchParams;
   const p = problems.find((x) => x.id === sp.p) ?? problems[0];
   if (!p)
@@ -55,10 +61,11 @@ async function Arena({ params, searchParams }: Props) {
       </p>
     );
   const over = at === "ended" || at === "final";
-  const [mine, talk] = await Promise.all([
-    submissions(me, { taskId: p.id, contestId: c.id }),
+  const [runs, talk] = await Promise.all([
+    submissions(me, { taskId: p.id, contestId: mock ? null : c.id }),
     over ? threads(me, { contest: c.id }) : [],
   ]);
+  const mine = mock ? sentIn(mock, problems, runs) : runs;
   const canSubmit =
     at === "running" && who.who !== null && who.disqualified === null;
   return (
@@ -72,7 +79,7 @@ async function Arena({ params, searchParams }: Props) {
       <ProblemPicker
         c={c}
         problems={problems}
-        running={at === "running"}
+        running={at === "running" || mock !== undefined}
         current={p.id}
       />
       <ViewTransition key={p.id} enter="swap" exit="swap" default="none">
@@ -89,6 +96,27 @@ async function Arena({ params, searchParams }: Props) {
                 />
               </Section>
             )}
+            {mock && (
+              <Section
+                title={`Submit to ${p.letter}`}
+                panel
+                meta={
+                  <span className="num">
+                    {Math.max(0, p.cap - p.used)} of {p.cap} left
+                  </span>
+                }
+              >
+                <div className="stack" style={{ gap: 12 }}>
+                  <Command>{`pandai get ${p.id}`}</Command>
+                  <Command>pandai submit</Command>
+                  <p className="muted small">
+                    Your code runs on your computer, as in practice. The first{" "}
+                    {p.cap} submissions count here; more are practice only. Your
+                    best two on validation are your finals.
+                  </p>
+                </div>
+              </Section>
+            )}
             {at === "running" && who.who === null && (
               <p className="note">
                 This is a team contest and you are not on a team in it. You can
@@ -96,7 +124,11 @@ async function Arena({ params, searchParams }: Props) {
               </p>
             )}
             <Section
-              title={who.team ? `${who.team}’s submissions` : "My submissions"}
+              title={
+                who.team && !mock
+                  ? `${who.team}’s submissions`
+                  : "My submissions"
+              }
             >
               {canSubmit ? (
                 <Finals

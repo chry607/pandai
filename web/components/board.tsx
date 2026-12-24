@@ -123,7 +123,7 @@ export function BoardTable({
                   <abbr
                     title={
                       r.id === REPLAY
-                        ? "Your replay, which only you see"
+                        ? "Your virtual mock, which only you see"
                         : "Out of competition"
                     }
                   >

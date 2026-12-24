@@ -36,6 +36,7 @@ from submissions import (
     is_setter,
     practice_splits,
     running_contest,
+    virtual_mock,
 )
 
 router = APIRouter()
@@ -160,14 +161,18 @@ def predictions(task_id: str, req: Predictions, user=Depends(current_user), conn
         name, kind = tv["spec"]["entry"], FILE_TYPE
         key, splits = f"submissions/{sid}/{name}", Jsonb({"dev": {"verdict": "OK", "raw": req.dev_score, "error": None}})
     check_rate(conn, user)
-    left = check_limits(conn, user, tv, None, None, req.sha256, practice=True)
+    virtual = virtual_mock(conn, user["id"], tv)
+    left = check_limits(conn, user, tv, None, None, req.sha256, virtual)
+    note = virtual and f"Your virtual mock of {virtual['title']}: " + (
+        f"{left} submission{'s' * (left != 1)} left for this problem." if left >= 0 else
+        "you had used all your submissions for this problem, so this one is practice only.")
     _use_up(conn, user, tv["id"])
     conn.execute("""insert into submissions (id, user_id, task_id, task_version_id, kind, filename, size_bytes,
                         sha256, r2_key, status, splits, wall_s, peak_mb)
                     values (%s, %s, %s, %s, 'predictions', %s, %s, %s, %s, 'uploading', %s, %s, %s)""",
                  (sid, user["id"], task_id, tv["id"], name, req.size_bytes, req.sha256, key, splits, req.wall_s, req.peak_mb))
     return {"id": str(sid), "upload_url": storage.presign_put(key, req.size_bytes, kind, expires=900),
-            "headers": {"Content-Type": kind}, "left": left}
+            "headers": {"Content-Type": kind}, "left": left, "note": note}
 
 
 @router.get("/tasks/{task_id}/leaderboard")

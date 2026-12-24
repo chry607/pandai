@@ -15,7 +15,7 @@ import { callApi } from "@/lib/api";
 import { fmtScore, plural } from "@/lib/format";
 import { KINDS, threads } from "@/lib/forum";
 import { peopleById } from "@/lib/people";
-import { MAX_PRACTICE, type Practice, problem, submissions } from "@/lib/play";
+import { type Practice, problem, submissions } from "@/lib/play";
 import { DIFFICULTY, TOPICS, topicHref } from "@/lib/syllabus";
 import { requireUser, type User } from "@/lib/user";
 import { NoteForm, SaveButton } from "./mine";
@@ -186,13 +186,8 @@ async function ProblemView({ params }: Props) {
 
 /** Practice runs on the student's own computer (PLAN.md §2). */
 function PracticePanel({ p }: { p: Practice }) {
-  const left = MAX_PRACTICE - p.runs;
   return (
-    <Section
-      title="Practise on your computer"
-      panel
-      meta={<span className="num">{left} left</span>}
-    >
+    <Section title="Practise on your computer" panel meta="No submission limit">
       <div className="stack" style={{ gap: 14 }}>
         {p.best !== null && (
           <div>

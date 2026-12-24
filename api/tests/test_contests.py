@@ -226,15 +226,44 @@ def test_a_replay_is_ranked_among_the_final_standings(mock):
     practised(b"b", 15, validation=0.78, test=0.65)
     practised(b"c", 25, validation=0.62, test=0.88)                            # not one of its two finals
     b = board(dan, cid)
-    assert [(r["name"], r["rank"], r["me"]) for r in b["rows"]] == [("ana", 1, False), ("Your replay", 2, True), ("ben", 2, False)]
+    assert [(r["name"], r["rank"], r["me"]) for r in b["rows"]] == [("ana", 1, False), ("Your virtual mock", 2, True), ("ben", 2, False)]
     assert b["rows"][1]["minutes"] == pytest.approx(5)
     assert standing(board(ana, cid)) == official                               # only Dan sees it
 
     # A replay better than everyone does not lower the official points.
     world.sql("update submissions set splits = jsonb_set(splits, '{test,raw}', '0.99') where user_id = %s", dan.id)
     b = board(dan, cid)
-    assert (b["rows"][0]["name"], b["rows"][0]["total"]) == ("Your replay", 100)
-    assert {k: v for k, v in standing(b).items() if k != "Your replay"} == official
+    assert (b["rows"][0]["name"], b["rows"][0]["total"]) == ("Your virtual mock", 100)
+    assert {k: v for k, v in standing(b).items() if k != "Your virtual mock"} == official
+
+
+def test_a_virtual_mock_has_the_limits_of_the_mock(mock):
+    world, cid, ana, *_ = mock
+    graded(world, ana, cid, b"1", 10, validation=0.80, test=0.80)
+    world.end(cid)
+    board(ana, cid)                                                              # final: its problem opens
+    world.sql("update contests set cap_cpu = 2 where id = %s", cid)
+    dan = world.user("dan")
+
+    def send(content, score):
+        r = dan.practise("tab", content=content).json()
+        world.finish(r["id"], validation=score, test=score)
+        dan.get(f"/submissions/{r['id']}")
+        return r
+
+    assert send(b"a", 0.60)["note"] is None                                      # before it: plain practice
+    world.sql("insert into replays (contest_id, user_id) values (%s, %s)", cid, dan.id)
+    first = send(b"a", 0.60)                                                     # and the same file may be sent again
+    assert first["left"] == 1 and "1 submission left" in first["note"]
+    assert "already submitted" in dan.practise("tab", content=b"a").json()["detail"]
+    assert "0 submissions left" in send(b"b", 0.70)["note"]
+    row = {r["name"]: r for r in board(dan, cid)["rows"]}["Your virtual mock"]
+    assert "practice only" in send(b"c", 0.95)["note"]                           # taken, but it doesn't count here
+    assert {r["name"]: r for r in board(dan, cid)["rows"]}["Your virtual mock"] == row
+    assert row["cells"]["tab"]["tries"] == 2
+    assert dan.get("/tasks/tab/leaderboard").json()["rows"][0]["raw"] == 0.95
+    world.sql("update replays set started_at = started_at - interval '9 hours'")  # over: no limit any more
+    assert send(b"d", 0.50)["note"] is None
 
 
 def test_no_answer_reveals_the_reference_score(mock):

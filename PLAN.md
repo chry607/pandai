@@ -32,7 +32,7 @@ One developer (me), 1–2 months. **Goal:** the team practices on contest-identi
 
 **Practice vs mocks (the core rule):**
 - **Mocks** (a running contest) are graded exactly like ICAIC: the submission runs in a Modal sandbox (T4 if the task needs it, no network, contest time limit). This is the only place student code runs on my compute.
-- **Practice** (any other time) never runs student code on my compute. `pandai submit` downloads the task's hidden **inputs**, runs the solution locally with the judge's own harness, and uploads the solution with its **outputs**; Modal scores them against the labels. The hidden inputs are **deleted before the solution starts** and never stay on the student's disk (7b). No time or memory limit is enforced (the local time is shown for information only).
+- **Practice** (any other time) never runs student code on my compute. `pandai submit` downloads the task's hidden **inputs**, runs the solution locally with the judge's own harness, and uploads the solution with its **outputs**; Modal scores them against the labels. The hidden inputs are **deleted before the solution starts** and never stay on the student's disk (7b). The problem's time limit and the judge's memory limit hold there too (`grader/watch.py`: 32 GB, or all the computer has if that is less; on Windows only the time); a stopped run uploads nothing.
 - **Labels are never released**, before or after a mock, so practice scores stay meaningful for every task.
 - A task that students have **practised on can never be used in a mock** (its hidden inputs have been downloaded). Mocks use fresh tasks; after the mock they open for practice.
 - **Interactive tasks** (`lost-in-the-fog`, `interactive: true`): the hidden environments are the answer, so they never leave Modal. In a mock the solution plays them from a process of its own that can read neither the grader nor its files (7a). In practice it plays the public ones on the student's machine, and the website keeps the file with the score that machine reports: labelled as such, not ranked, and not counted as cleared.
@@ -184,19 +184,19 @@ data/private/<split>/{inputs,labels}/ prevalidation, validation, test → Modal 
 1. **Open for practice:** a coach opens a published task (`pandai task open`, or the website); mock tasks open by themselves when their contest is finalized. Never while the task is in a contest that hasn't ended. The first download by a student (in an interactive task: the first result) sets `practice_opened_at`; **from then on the database refuses any version of that task in a contest.**
 2. **Download (`pandai submit`, outside a contest):** `POST /tasks/{id}/hidden-inputs-link` → 15-min signed R2 URL for `inputs/<task>/<version>/<splits>.zip` (inputs only, exported from Modal on the first request; the test split only once test scores may be shown). Every download is logged per user.
 3. **Run locally, without keeping the hidden inputs:** the same harness as `pandai test` and the sandbox. The zip is unpacked into a private temporary folder; the harness deletes them as soon as `grader.load_inputs` has read them, **before any of the student's code runs**; the folder is removed however the run ends (error, Ctrl-C, a killed terminal). Nothing is cached. Local wall time and peak memory are printed for information; nothing is enforced and nothing is reported as TLE/MLE. A local RE/PE is shown immediately and nothing is uploaded.
-4. **Upload:** `POST /tasks/{id}/predictions` (zip of the per-split outputs and the solution itself, ≤ 50 MB, sha256 dedup, **30 scored runs per task version**). The author can download the file again, and coaches can look at it, like one from a contest. Stored in R2, row with `kind = predictions`, then `score_predictions.spawn(…)` on Modal.
+4. **Upload:** `POST /tasks/{id}/predictions` (zip of the per-split outputs and the solution itself, ≤ 50 MB, sha256 dedup, **no limit on the number of runs**: only mocks and virtual mocks have one). The author can download the file again, and coaches can look at it, like one from a contest. Stored in R2, row with `kind = predictions`, then `score_predictions.spawn(…)` on Modal.
 5. **Score:** the same path as mocks (safe load → `validate` → `score` → finite check), so a forged or malformed upload gets PE/0, never an error on my side. No sandbox, no student code: ≈ 1 s of CPU.
 6. **Feedback:** the validation score (raw metric) and prevalidation; test per `test_visibility`. Practice results are marked as practice and appear on the task's practice leaderboard (best validation score per person).
 7. **Interactive tasks** give no hidden inputs away: the same harness plays the public environments in `data/public/dev`, scores them there, and the solution is uploaded with that score (`splits.dev`). It goes nowhere near Modal.
 
-**Accepted risk (practice):** deleting the inputs keeps them away from an honest student's solution, editor and disk. It can't stop somebody determined: the files were on their computer for a moment, the solution's process holds them in memory, and a changed CLI could copy them. Only the labels are truly protected. That only hurts their own practice score. The limit of 30 runs and hidden test scores limit probing the labels.
+**Accepted risk (practice):** deleting the inputs keeps them away from an honest student's solution, editor and disk. It can't stop somebody determined: the files were on their computer for a moment, the solution's process holds them in memory, and a changed CLI could copy them. Only the labels are truly protected. That only hurts their own practice score. Without a limit on runs, somebody could also probe the validation labels; hidden test scores and at most 20 uploads in 10 minutes slow that down.
 
 ### 7c. Around the problems
 What Codeforces, LeetCode and AtCoder have around theirs, sized for 10–20 people who know each other. The website writes it in the database itself; the API works out standings and ratings. It costs nothing on Modal and stores nothing outside Neon.
 
 - **Names.** Everybody goes by the handle they chose, else by the name an admin gave them. The student number, which they sign in with, is never shown to other students. Setters see real names; a student can show theirs.
 - **Account.** Handle, picture (made square and small in the browser, ≤ 100 kB), a line about oneself, a link; two themes or the device's, six accent colours, less motion; which notifications to get. Announcements during a contest can't be switched off.
-- **Official and unofficial** (`contest_entries`). People register, or their first submission registers them. Officially: a place, points, a rating. Out of competition: marked `*`, with the place it would have got in brackets, and nobody else's place or points change. Setters always take part that way; others may choose it, and a setter can move anybody either way, also afterwards. A replay is marked `#`, and only its owner sees it.
+- **Official and unofficial** (`contest_entries`). People register, or their first submission registers them. Officially: a place, points, a rating. Out of competition: marked `*`, with the place it would have got in brackets, and nobody else's place or points change. Setters always take part that way; others may choose it, and a setter can move anybody either way, also afterwards. A virtual mock is marked `#`, and only its owner sees it.
 - **Ratings** (`api/ratings.py`). Codeforces' published formula, starting at 1500, shifted so that a contest's changes add up to zero. Individual contests count unless the setter says otherwise: official participants only, once the contest is final. When a final result changes, all ratings are worked out again from the first contest on. Titles follow the sun: Dawn, Sunrise (1300), Morning (1450), Noon (1600), Zenith (1800).
 - **Cleared** (view `cleared`). A validation score at the reference mark, 90% of the way from the baseline to the reference: in practice or in a final contest, and in a team contest for the whole team.
 - **Notifications.** Announcements, contest results, answers, replies and mentions, news. The bell looks for new ones on every page change, when somebody returns to the tab, and every 30 seconds during a contest. An announcement pops up over whatever page is open.
@@ -204,7 +204,7 @@ What Codeforces, LeetCode and AtCoder have around theirs, sized for 10–20 peop
 - **Study.** Topics and difficulty on each problem (changing them makes no new version), a private note and list per person, study plans with a due date and everybody's progress for setters, a problem of the week.
 - **Package documentation** (`web/content/docs.sqlite`, about 50 MB, in git). Python and the 37 packages in the judge's versions, each with its license: 26,500 pages, found by name while typing (`np.argsort`) or by what they do. `dev/docset.py` writes the file on a laptop, from the official archives (Python, NumPy, pandas, scikit-learn) or the installed packages' docstrings; run it again when a pin in `grader/image.py` changes. The site only reads it (`web/lib/reference.ts`), so it needs no database and no other service. It has its own page (`/docs`, not in the menu), apart from the syllabus: every problem and contest page links to it, in a new tab. It works like DevDocs, with only the contest's packages: a tree that unfolds package, chapter, page (`/api/docs/[set]`), `/` for the search, a package's name and Tab to search only that one, arrows and Enter. Pictures are left out, and so are the tutorials of packages other than those four.
 - **Syllabus and guides** (`web/content/`, `/syllabus`). The contest's rules and limits, the package list (a test compares it with `image.py`), the guide for setters, and eleven pages on the 130 topics of ICAIC's syllabus PDF (as at 2026/07/20), each with its expected competency, category (theory, practice) and level (core, extended). `web/lib/syllabus.ts` holds the PDF's tables; a topic without its note stops the build. The code examples ran with the official package versions.
-- **About** (`/about`, in the menu under one's picture): what PandAI and ICAIC are, and below it the students' guide (`/about/using`). Everybody lands on that guide once, after their first sign-in, noted as `welcomed` in `users.prefs` (`web/lib/home.ts`).
+- **About** (`/about`, in the bar on top): what PandAI and ICAIC are, and below it the students' guide (`/about/using`). Everybody lands on that guide once, after their first sign-in, noted as `welcomed` in `users.prefs` (`web/lib/landing.ts`).
 
 **Left out, and why:** an editor that runs code in the browser (it would run on my credit, and practice runs on the student's machine); hacks and other people's source (only the author, their team and setters may see it); direct messages (a private channel during a mock); e-mail (one more service, for people who meet every week); team ratings (teams change between mocks).
 
@@ -247,7 +247,7 @@ pandai task new | test | kit | publish | open | pull | status        for coaches
 - `rank`: total desc, then time asc; remaining ties share a rank.
 - **Freeze:** after `freeze_at`, the public leaderboard uses only submissions received before the freeze. Participants still see their own raw validation scores; coaches see it live.
 - **Finalization** (the ticker, after `end_at`): wait for submissions still being graded → auto-fill selections → take the **already stored** test scores of the selected submissions (no re-run) → rank → set `finalized_at`; the leaderboard unfreezes and the tasks open for practice. Points are computed from stored results whenever a leaderboard is asked for, so a disqualification or a rejudge needs no recomputation step.
-- **Out of competition, and replays** (a finished contest on one person's own clock, made of their practice runs in that time): ranked where they would have come, against the official results, which stay as they are.
+- **Out of competition, and virtual mocks** (a finished contest on one person's own clock, made of their practice runs in that time, up to the contest's cap for each problem; later ones are plain practice): ranked where they would have come, against the official results, which stay as they are.
 - **Ratings** (`api/ratings.py`): stored per contest, and worked out again when a final result changes (7c).
 
 ## 10. Data model (Neon, `api/schema.sql`)
@@ -263,7 +263,7 @@ contest_entries                              who takes part, officially or not (
 contest_teams, contest_team_members          teams of 3, per contest
 selections, contest_disqualified             final picks; who is out, and why
 clarifications                               questions, answers, announcements
-replays                                      a finished contest on one person's own clock
+replays                                      virtual mocks: a finished contest on one person's own clock
 ratings                                      place, rating before and after, per rated contest (view user_ratings)
 avatars, friends, notifications              pictures, whose results somebody follows, the bell
 posts, post_likes                            the forum
@@ -296,7 +296,7 @@ Auth: the website sends the user's Neon Auth JWT (checked against its public key
 /                       sign in                        /set-password      after an admin made or reset the account
 /home                   the running contest, my recent results, problem of the week, the next study plan, news
 /problems, /problems/[id]    list with filters; statement, kit, commands, my results and note, practice leaderboard, threads
-/contests, /contests/[id]    upcoming / running / past; register, timer, problems, submit, pick 2 finals, freeze banner, replay
+/contests, /contests/[id]    upcoming / running / past; register, timer, problems, submit, pick 2 finals, freeze banner, virtual mock
 /contests/[id]/leaderboard, /contests/[id]/questions
 /submissions, /submissions/[id]    per-split verdict, metrics, traceback (polls while running)
 /ranking, /people/[who]    ratings and friends; a profile: rating curve, results, activity, milestones
@@ -316,7 +316,7 @@ Auth: the website sends the user's Neon Auth JWT (checked against its public key
 - **Render free:** 750 instance hours a month **for all free services together**; past that, Render suspends every one of them until the next month. One service kept awake all month uses up to 744 h, so with the dev API beside it a keep-alive ping would shut both down. Asleep costs nothing, so nothing keeps the API awake: the website wakes it when somebody opens a page.
 - **Cost per submission** (one run, ~1 min startup included): GPU ≈ $0.09 typical / $0.19 worst; CPU ≈ $0.025 typical / $0.12 worst.
 - **What ≈ $26 buys** (after ~$4 for publishing; the API no longer runs on Modal): ~270 GPU or ~950 CPU submissions typical; ~127 GPU / ~200 CPU worst.
-- **Practice scoring:** ≈ 1 s of CPU per upload ≈ $0.0001; 4 users × 30 × 20 tasks ≈ $0.25/month. Effectively free.
+- **Practice scoring:** ≈ 1 s of CPU per upload ≈ $0.0001; 4 users × 30 runs × 20 tasks ≈ $0.25/month, and there is no cap. Effectively free.
 - **Phase 0 (just me):** no caps for coaches and the admin outside contests; about $5–15/month.
 - **Phase 1, one 6-hour individual mock, 3 users, 4 tasks (2 GPU, 2 CPU), caps 6 GPU / 10 CPU per task:** ≈ **$5 typical**, ≈ $14 if every run hits its time limit. Weekly mocks ≈ $20/month typical.
   - Mock caps per participant per task: set on each contest, default 6 GPU / 10 CPU; `max_containers = 4`.
@@ -386,7 +386,7 @@ Ticked: built and checked on this laptop (`make test`, `make demo`). What is ope
 
 **M5, mock contests (week 7)**
 - [x] Contests, freeze, selections, finalization, leaderboard, team mode, mock caps (per contest), budget guard; tasks open for practice after finalization
-- [x] Questions and announcements; replays of finished contests
+- [x] Questions and announcements; virtual mocks of finished contests
 - *Exit:* a 30-minute dry-run mock with 3 accounts matches a hand calculation. (A test does this with three participants; the real one is open.)
 
 **M6, coach tools and hardening (week 8)**
@@ -444,7 +444,7 @@ Where the build differs from the plan before it, and why. Each can be changed ba
 | `/internal/*` endpoints, a cron tick, Modal posting results | A thread in the API asks Modal | One secret and one public surface less |
 | SQLAlchemy + Alembic | One SQL file that can be applied again and again | Already so; one person changes the schema |
 | Fixed teams | Teams belong to a contest | Line-ups change between mocks |
-| — | Replays: a finished contest on one's own clock | From the original brief ("virtual contests") |
+| — | Virtual mocks: a finished contest on one's own clock | From the original brief ("virtual contests") |
 | `pandai submit` for mocks only, `pandai evaluate` for practice | One command. In practice too, the file is on the website with its score | Asked for |
 | — | `pandai --update` | Asked for: a new version meant finding the install command again |
 | Interactive tasks only for practice | Also in mocks, with the solution in a process of its own | The syllabus has "choosing actions in interactive environments" |

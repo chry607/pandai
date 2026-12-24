@@ -25,7 +25,7 @@ function explain(c: Contest, board: Board, seesAll: boolean) {
   if (board.mode === "final")
     return `Final: the two submissions each entry picked, scored on the hidden test data.${
       board.rows.some((r) => r.id === REPLAY)
-        ? " Your replay stands where it would have ranked."
+        ? " Your virtual mock stands where it would have ranked."
         : ""
     }`;
   if (board.mode === "frozen")
@@ -44,7 +44,7 @@ function Legend({ board }: { board: Board }) {
     <p className="lede small" style={{ marginTop: 14 }}>
       {guests &&
         "* Out of competition: scored like everyone, with the place they would have had in brackets. They change nobody’s place, points or rating. "}
-      {replay && "# Your replay, which only you see."}
+      {replay && "# Your virtual mock, which only you see."}
     </p>
   );
 }

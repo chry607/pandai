@@ -143,7 +143,7 @@ def test_get_test_and_evaluate(platform, tmp_path, folder):
     from grader import local
     graded = local.run(TASK, TASK / "reference.py").splits["validation"]["raw"]
     assert f"validation     OK    {graded:.6f}" in r.stdout                  # same score as a graded run
-    assert "left for this problem: 29" in r.stdout
+    assert "It is on the website" in r.stdout and "left" not in r.stdout     # practice has no limit
     _, sent = platform.log[1]
     assert sent["sha256"] == hashlib.sha256(platform.uploads["sub"]).hexdigest() and sent["wall_s"] > 0
     assert leftovers(tmp_path) == []
@@ -200,6 +200,39 @@ def test_a_failing_solution_uploads_nothing_and_leaves_nothing(platform, tmp_pat
     assert r.returncode != 0 and "verdict: RE" in r.stdout and "oops" in r.stdout
     assert platform.uploads == {} and [p for p, _ in platform.log] == ["/tasks/tabular-demo/hidden-inputs-link"]
     assert leftovers(tmp_path) == []
+
+
+HOG = """
+import pathlib, subprocess, sys
+p = subprocess.Popen([sys.executable, "-c", "x = bytearray(b'1') * (900 * 2**20); import time; time.sleep(60)"])
+pathlib.Path(PID).write_text(str(p.pid))
+p.wait()
+"""
+
+
+@pytest.mark.skipif(sys.platform not in ("linux", "darwin"), reason="memory is not watched on Windows")
+@pytest.mark.parametrize("command", ["test", "submit"])
+def test_practice_stops_at_the_memory_limit(platform, tmp_path, folder, command):
+    """Also when it is a process of the solution's own that takes the memory."""
+    (folder / "solution.py").write_text(HOG.replace("PID", repr(str(tmp_path / "pid"))) + GOOD)
+    small = "from grader import image; image.MEMORY_MB = 700; from icaic_cli.main import main; main()"
+    start = time.monotonic()
+    r = subprocess.run([sys.executable, "-c", small, command], cwd=folder, capture_output=True, text=True,
+                       env=env(platform, tmp_path), timeout=50)
+    assert r.returncode != 0 and "verdict: MLE" in r.stdout + r.stderr and "of memory" in r.stdout + r.stderr, r.stdout + r.stderr
+    assert time.monotonic() - start < 45 and platform.uploads == {}
+    with pytest.raises(ProcessLookupError):                                  # that process is stopped as well
+        os.kill(int((tmp_path / "pid").read_text()), 0)
+
+
+@pytest.mark.parametrize("command", ["test", "submit"])
+def test_practice_stops_at_the_time_limit(platform, tmp_path, folder, command):
+    manifest = folder / ".icaic" / "manifest.json"
+    manifest.write_text(json.dumps(json.loads(manifest.read_text()) | {"time_limit_s": 8}))
+    (folder / "solution.py").write_text(GOOD + "\nwhile True: pass\n")
+    r = pandai(platform, tmp_path, command, cwd=folder)
+    assert r.returncode != 0 and "verdict: TLE" in r.stdout, r.stdout + r.stderr
+    assert platform.uploads == {}
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX signals")

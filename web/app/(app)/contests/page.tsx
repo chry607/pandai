@@ -4,7 +4,7 @@ import { Head, Page, Section, Waiting } from "@/components/page";
 import { shape } from "@/components/phase";
 import { RunningContest } from "@/components/running";
 import { fmtDate, fmtStamp, fmtTime } from "@/lib/format";
-import { type Contest, contests, phase } from "@/lib/play";
+import { type Contest, contests, phase, replaysOn } from "@/lib/play";
 import { requireUser } from "@/lib/user";
 
 export const metadata: Metadata = { title: "Contests" };
@@ -25,7 +25,7 @@ export default function ContestsPage() {
 
 async function List() {
   const me = await requireUser();
-  const all = await contests();
+  const [all, virtual] = await Promise.all([contests(), replaysOn(me)]);
   const now = new Date();
   const by = (p: string[]) => all.filter((c) => p.includes(phase(c, now)));
   const running = by(["running"]);
@@ -35,6 +35,9 @@ async function List() {
     <>
       {running.map((c) => (
         <RunningContest key={c.id} me={me} c={c} />
+      ))}
+      {virtual.map((c) => (
+        <RunningContest key={c.id} me={me} c={c} virtual />
       ))}
       {running.length + upcoming.length === 0 && (
         <p className="empty">
@@ -74,6 +77,10 @@ async function List() {
       )}
       {past.length > 0 && (
         <Section title="Past">
+          <p className="lede" style={{ marginBottom: 18 }}>
+            Missed one, or want another go? Open it and start a virtual mock:
+            the same length and submission limits, on your own clock.
+          </p>
           <table className="table fold num">
             <thead>
               <tr>

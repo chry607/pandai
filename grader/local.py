@@ -3,19 +3,23 @@
     python -m grader.local tasks/<task-id> path/to/solution.py
 
 For authoring, tests and practice (`pandai submit` uses run_harness). It runs the harness in a
-separate process, but it is NOT a sandbox: no network block, no memory limit. Verdicts and scores
-match Modal's.
+separate process and stops it at the time and memory limits (watch.py), but it is NOT a sandbox: no
+network block. Verdicts and scores match Modal's.
 """
 import argparse
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from grader import image, taskpkg, verdicts
+from grader import image, taskpkg, verdicts, watch
 
 HARNESS = Path(__file__).resolve().parent / "sandbox" / "harness.py"
+# How long after the limit the harness is stopped from outside. Its own timer ends most runs on time, but
+# can't interrupt a long call into a library, and Windows has none.
+SLACK_S = 30 if hasattr(signal, "setitimer") else 0
 
 
 def run_harness(grader, entry, public, splits: dict[str, Path], out, *, time_limit=0,
@@ -28,14 +32,13 @@ def run_harness(grader, entry, public, splits: dict[str, Path], out, *, time_lim
            "--time-limit", str(time_limit)]
     cmd += [f"--split={name}={folder}" for name, folder in splits.items()]
     cmd += ["--interactive"] * interactive + ["--delete-inputs"] * delete_inputs
-    info = verdicts.RunInfo(out_dir=Path(out))
-    try:
-        proc = subprocess.run(cmd, cwd=entry.parent, capture_output=not show_output, text=True,
-                              timeout=time_limit + 30 if time_limit else None)
-        info.exit_code, info.stderr_tail = proc.returncode, (proc.stderr or "")[-2000:]
-    except subprocess.TimeoutExpired:
-        info.timed_out = True
-    return info
+    pipe = None if show_output else subprocess.PIPE
+    proc, stopped = watch.run(cmd, seconds=time_limit and time_limit + SLACK_S, memory=True,
+                              cwd=entry.parent, stdout=pipe, stderr=pipe, text=True)
+    if stopped == "time":
+        return verdicts.RunInfo(out_dir=Path(out), timed_out=True)
+    return verdicts.RunInfo(out_dir=Path(out), oom=stopped == "memory", exit_code=proc.returncode,
+                            stderr_tail=(proc.stderr or "")[-2000:])
 
 
 def run(task_dir, solution, *, time_limit=None, splits=taskpkg.SPLITS) -> verdicts.Judgement:

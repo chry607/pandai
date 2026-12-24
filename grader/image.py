@@ -28,6 +28,7 @@ PACKAGES = {
         "pydantic==2.13.5", "pyyaml==6.0.5"],
 }
 PINS = [pin for pins in PACKAGES.values() for pin in pins]
+MEMORY_MB = 32 * 1024  # what one submission may use
 SYSTEM = "libgomp1"  # lightgbm needs it and doesn't bring it
 ENV = Path(__file__).resolve().parents[1] / "env"
 DOCKERFILE = f"""\

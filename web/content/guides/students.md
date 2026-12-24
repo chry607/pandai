@@ -46,10 +46,10 @@ pandai result <id>           # one of them again; `pandai status` shows the ids
 **What `pandai submit` does in practice.** It downloads the hidden inputs into a private temporary folder, lets the grader read them, and deletes them before your code starts. Your solution runs on your computer. Then its outputs and your file are uploaded, and the judge, which has the labels, scores them. The labels never leave it.
 
 - If your solution fails on your computer, nothing is uploaded and the run doesn't count.
-- You have **30 scored runs** for each version of a problem. Sending the same outputs twice is refused and doesn't use one up.
+- There is **no submission limit** in practice, before a mock or after it. Only mocks have one. Sending the same outputs twice is refused.
 - You see the score on the **validation** data. The **test** score shows too once a contest with that problem is over, or from the start if the problem setter chose that.
 - Only you and the problem setters can open or download your file. Everybody sees your best score on the problem's page.
-- Your own computer isn't the judge. `pandai` doesn't stop you at the time limit in practice, but it prints how long you took and what the limit would have been.
+- **The judge's limits hold in practice too**, for `pandai test` and `pandai submit`. A run that goes past the problem's time limit is stopped (`TLE`), and so is one that uses more than 32 GB of memory, or all the memory your computer has if that is less (`MLE`). Your computer isn't the judge, though: a GPU problem can run out of time on a laptop and be fine on a T4.
 
 **Interactive problems**, such as "Lost in the Fog", are different in practice. Their hidden data would be the answer, so nobody gets it: `pandai submit` plays the public games and sends your file with the score your computer worked out. The website says so beside the score, and there is no ranking.
 
@@ -102,7 +102,7 @@ When a contest ends and the last submissions are graded, the final ranking appea
 |---|---|
 | a number | Official: a place, and in a rated contest a new rating |
 | `*` | Out of competition: scored like everybody and shown with the place it would have had, in brackets. Nobody else's points or places change. Problem setters always are; you can choose it until your first submission |
-| `#` | A replay, after the contest. Only you see yours |
+| `#` | A virtual mock, after the contest. Only you see yours |
 
 Switch between everyone, the official ranking and your friends above the table.
 
@@ -116,7 +116,7 @@ Switch between everyone, the official ranking and your friends above the table.
 | from 1600 | Noon |
 | from 1800 | Zenith |
 
-**Replays.** Missed a contest, or want another go? Open it and press **Start a replay**. You get the same length of time on your own clock. Practise its problems as usual: the `pandai submit` runs you send in that time are ranked among the final standings. The official results don't change.
+**Virtual mocks.** Missed a contest, or want another go? Open it under [Contests](/contests) and press **Start a virtual mock**. You get the same length of time and the same submission limits, on your own clock. Send your solutions with `pandai submit`: they run on your computer, and your best two on validation become your finals. You are ranked among the final standings, where only you see it, and the official results don't change. Once a problem's limit is used up you can still submit, but that is practice and doesn't count in the virtual mock. Interactive problems can't be ranked in one.
 
 ## Your account, friends and the forum
 - **[Your account](/account):** a handle (the name everybody sees instead of your real one), a picture, a few words about you, the colours of the website, less motion, and which notifications you want.
@@ -186,7 +186,7 @@ A T4 on Kaggle or Colab is a good guide to your time on the judge. A laptop isn'
 | The first command takes a minute | The server sleeps when nobody uses it. That is normal |
 | Your contest submission says **Waiting** | The judge is busy or grading is paused. It starts by itself |
 
-On Windows, `pandai` can't measure your solution's memory. The judge does.
+On Windows, `pandai` keeps the time limit but can't measure your solution's memory. The judge does.
 
 ## Fair play
 Practice runs on trust: your computer holds the hidden inputs for a moment, and the judge sees only outputs. Keeping the inputs or editing the outputs would only fool you. In a contest, work alone or with your team, and share solutions only after it ends.

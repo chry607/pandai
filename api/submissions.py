@@ -124,10 +124,25 @@ def check_rate(conn, user: dict):
         raise HTTPException(429, "that is a lot of submissions in a short time; wait a few minutes")
 
 
+def cap_of(contest: dict, spec: dict) -> int:
+    """How many submissions for this problem count, per participant."""
+    return contest["cap_gpu"] if spec.get("gpu") else contest["cap_cpu"]
+
+
+def virtual_mock(conn, user_id: int, tv: dict) -> dict | None:
+    """The virtual mock (a replay in the database) this person is in right now that has this problem."""
+    return conn.execute("""select c.title, c.cap_cpu, c.cap_gpu, r.started_at from replays r
+                           join contests c on c.id = r.contest_id join contest_tasks ct on ct.contest_id = c.id
+                           where r.user_id = %s and ct.task_version_id = %s
+                             and r.started_at + (c.end_at - c.start_at) > now()
+                           order by r.started_at desc limit 1""", (user_id, tv["id"])).fetchone()
+
+
 def check_limits(conn, user: dict, tv: dict, contest_id: int | None, team: int | None, sha256: str,
-                 practice=False) -> int | None:
+                 virtual: dict | None = None) -> int | None:
     """The limits on one more submission: being graded at once, duplicates, the participant's cap.
-    Returns how many are left after it (None: no cap). Checked before the upload, for a quick
+    Returns how many are left after it (None: no cap). In a virtual mock nothing is refused: past its
+    cap (then this is negative) a run is plain practice. Checked before the upload, for a quick
     answer, and again when it is submitted, which is what counts. The locks last until the
     transaction ends, so parallel requests can't both take the last one."""
     conn.execute("select pg_advisory_xact_lock(1, %s::int)", (user["id"],))
@@ -138,19 +153,21 @@ def check_limits(conn, user: dict, tv: dict, contest_id: int | None, team: int |
     if pending >= quotas.MAX_RUNNING:
         raise HTTPException(409, f"you have {pending} submissions being graded; wait for one to finish")
     same = """from submissions where coalesce(team_id, user_id) = %s and task_version_id = %s
-              and contest_id is not distinct from %s and counted and status <> 'uploading'"""
-    args = (team or user["id"], tv["id"], contest_id)
+              and contest_id is not distinct from %s and counted and status <> 'uploading'
+              and received_at >= coalesce(%s, '-infinity'::timestamptz)"""
+    # What somebody practised with before their virtual mock can be sent again in it.
+    args = (team or user["id"], tv["id"], contest_id, virtual and virtual["started_at"])
     if conn.execute("select 1 " + same + " and sha256 = %s", (*args, sha256)).fetchone():
         raise HTTPException(409, "you've already submitted this solution")
     if contest_id is not None:
         c = conn.execute("select cap_cpu, cap_gpu from contests where id = %s", (contest_id,)).fetchone()
-        cap = c["cap_gpu"] if tv["spec"].get("gpu") else c["cap_cpu"]
-    elif practice:
-        cap = quotas.MAX_PRACTICE
-    else:  # a setter testing the problem
+        cap = cap_of(c, tv["spec"])
+    elif virtual:
+        cap = cap_of(virtual, tv["spec"])
+    else:  # practice, or a setter testing the problem
         return None
     used = conn.execute("select count(*) as n " + same, args).fetchone()["n"]
-    if used >= cap:
+    if used >= cap and not virtual:
         raise HTTPException(409, f"{'your team has' if team else 'you have'} used all {cap} submissions for this problem")
     return cap - used - 1
 
@@ -179,7 +196,8 @@ def create(req: NewSubmission, user=Depends(current_user), conn=Depends(get_conn
         raise HTTPException(413, f"the file is larger than this problem's {spec.get('size_limit_mb', 10)} MB limit")
 
     check_rate(conn, user)
-    left = check_limits(conn, user, tv, contest_id, team, req.sha256)
+    left = check_limits(conn, user, tv, contest_id, team, req.sha256,
+                        None if contest_id is not None else virtual_mock(conn, user["id"], tv))
     sid = uuid.uuid4()
     key = f"submissions/{sid}/{entry}"
     conn.execute("""insert into submissions (id, user_id, team_id, task_id, task_version_id, contest_id, kind,
@@ -188,7 +206,8 @@ def create(req: NewSubmission, user=Depends(current_user), conn=Depends(get_conn
                  (sid, user["id"], team, req.task_id, tv["id"], contest_id, entry, req.size_bytes,
                   req.sha256, key))
     return {"id": str(sid), "upload_url": storage.presign_put(key, req.size_bytes, FILE_TYPE, expires=900),
-            "headers": {"Content-Type": FILE_TYPE}, "left": left, "contest_id": contest_id}
+            "headers": {"Content-Type": FILE_TYPE}, "left": None if left is None else max(0, left),
+            "contest_id": contest_id}
 
 
 def _row(conn, sid: uuid.UUID, user: dict, lock=False) -> dict:
@@ -217,7 +236,7 @@ def submit(sid: uuid.UUID, user=Depends(current_user), conn=Depends(get_conn)):
         raise HTTPException(409, "the upload is missing or incomplete; submit again")
     tv = conn.execute("select id, spec from task_versions where id = %s", (sub["task_version_id"],)).fetchone()
     left = check_limits(conn, user, tv, sub["contest_id"], sub["team_id"], sub["sha256"],
-                        practice=sub["kind"] == "predictions")
+                        None if sub["contest_id"] else virtual_mock(conn, user["id"], tv))
     conn.execute("update submissions set received_at = now() where id = %s", (sid,))
     if sub["splits"]:  # it came with its score: nothing for the judge to do
         sub = conn.execute("""update submissions set status = 'done', verdict = 'OK', finished_at = now()

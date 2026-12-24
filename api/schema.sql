@@ -310,7 +310,7 @@ create table if not exists clarifications (
 );
 create index if not exists clarifications_contest on clarifications (contest_id, asked_at);
 
--- A replay: a finished contest on one person's own clock. The practice runs they send while it lasts
+-- A virtual mock: a finished contest on one person's own clock. The practice runs they send while it lasts
 -- are ranked among the final standings, for them only.
 create table if not exists replays (
     contest_id bigint not null references contests(id) on delete cascade,

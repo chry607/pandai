@@ -88,7 +88,7 @@ const AREAS: Record<string, string> = {
 export const PACKAGES = page("/docs", "Package docs", packages);
 
 export const ABOUT = page("/about", "About PandAI", about, "PandAI");
-/** Also what somebody sees after signing in for the first time (lib/home.ts). */
+/** Also what somebody sees after signing in for the first time (lib/landing.ts). */
 export const USING = page(USING_HREF, "Using PandAI", students, "PandAI");
 
 /** The pages of /syllabus. */

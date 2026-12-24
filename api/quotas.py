@@ -1,7 +1,7 @@
-"""Every limit in one place (PLAN.md §13). The two caps per contest problem live on the contest."""
+"""Every limit in one place (PLAN.md §13). The two caps per contest problem live on the contest,
+and a virtual mock has them too. Practice has none."""
 import os
 
-MAX_PRACTICE = 30                      # scored practice runs per person and problem version
 MAX_RUNNING = 2                        # submissions being graded at once, per person
 MAX_NEW_PER_10_MIN = 20                # uploads one person may start
 MAX_PREDICTIONS_BYTES = 50 * 2**20     # a practice upload; also in grader/runner.py

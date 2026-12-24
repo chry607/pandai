@@ -4,6 +4,8 @@ import {
   type Contest,
   type ContestProblem,
   contestProblems,
+  replay,
+  sentIn,
   submissions,
 } from "@/lib/play";
 import type { User } from "@/lib/user";
@@ -54,30 +56,44 @@ export function ProblemPicker({
   );
 }
 
-/** The contest that is on, as the first thing on a page. */
-export async function RunningContest({ me, c }: { me: User; c: Contest }) {
+/** The contest that is on, or my virtual mock of one, as the first thing on a page. */
+export async function RunningContest({
+  me,
+  c,
+  virtual = false,
+}: {
+  me: User;
+  c: Contest;
+  virtual?: boolean;
+}) {
   const now = new Date().toISOString();
-  const [problems, mine] = await Promise.all([
-    contestProblems(me, c),
-    submissions(me, { contestId: c.id }),
+  const mock = virtual ? await replay(me, c) : undefined;
+  const [problems, runs] = await Promise.all([
+    contestProblems(me, c, mock),
+    submissions(me, { contestId: mock ? null : c.id }),
   ]);
+  const mine = mock ? sentIn(mock, problems, runs) : runs;
+  const { start_at, end_at } = mock
+    ? { start_at: mock.started_at, end_at: mock.ends_at }
+    : c;
   return (
     <section className="home-now" aria-label={c.title}>
       <div className="contest-top">
         <div>
           <h2 className="title">{c.title}</h2>
           <p className="muted" style={{ marginTop: 6 }}>
+            {virtual && "Your virtual mock. "}
             {shape(c)}
           </p>
         </div>
         <div className="contest-clock">
-          <Clock to={c.end_at.toISOString()} now={now} label="left" />
+          <Clock to={end_at.toISOString()} now={now} label="left" />
         </div>
       </div>
       <Sky
-        start={c.start_at.toISOString()}
-        end={c.end_at.toISOString()}
-        freeze={c.freeze_at?.toISOString()}
+        start={start_at.toISOString()}
+        end={end_at.toISOString()}
+        freeze={mock ? null : c.freeze_at?.toISOString()}
         now={now}
         marks={marks(mine)}
       />
@@ -88,7 +104,7 @@ export async function RunningContest({ me, c }: { me: User; c: Contest }) {
           className="button primary"
           transitionTypes={["forward"]}
         >
-          Go to the contest
+          {virtual ? "Go to the virtual mock" : "Go to the contest"}
         </Link>
         <Link
           href={`/contests/${c.id}/leaderboard`}

@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth/server";
 import { pool } from "@/lib/db";
-import { landing } from "@/lib/home";
+import { landing } from "@/lib/landing";
 
 export type SignInState = { error: string } | null;
 

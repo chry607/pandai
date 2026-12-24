@@ -44,48 +44,44 @@ export function BarNav({ groups }: { groups: NavGroup[] }) {
   }, []);
   return (
     <nav className="bar" aria-label="Main">
-      {groups
-        .filter((g) => !g.short)
-        .flatMap((g) => g.items)
-        .map((i) => (
-          <Link
-            key={i.href}
-            href={i.href}
-            aria-current={i.href === current ? "page" : undefined}
-          >
-            {i.label}
-            {i.href === current && SUN}
-          </Link>
-        ))}
-      {groups
-        .filter((g) => g.short)
-        .map((g) => {
-          const inside = g.items.some((i) => i.href === current);
-          return (
-            <Flyout
-              key={g.title}
-              inside={inside}
-              label={
-                <>
-                  {g.short}
-                  <ChevronDown aria-hidden />
-                  {inside && SUN}
-                </>
-              }
+      {groups.map((g) => {
+        if (!g.short)
+          return g.items.map((i) => (
+            <Link
+              key={i.href}
+              href={i.href}
+              aria-current={i.href === current ? "page" : undefined}
             >
-              <p>{g.title}</p>
-              {g.items.map((i) => (
-                <Link
-                  key={i.href}
-                  href={i.href}
-                  aria-current={i.href === current ? "page" : undefined}
-                >
-                  {i.label}
-                </Link>
-              ))}
-            </Flyout>
-          );
-        })}
+              {i.label}
+              {i.href === current && SUN}
+            </Link>
+          ));
+        const inside = g.items.some((i) => i.href === current);
+        return (
+          <Flyout
+            key={g.title}
+            inside={inside}
+            label={
+              <>
+                {g.short}
+                <ChevronDown aria-hidden />
+                {inside && SUN}
+              </>
+            }
+          >
+            <p>{g.title}</p>
+            {g.items.map((i) => (
+              <Link
+                key={i.href}
+                href={i.href}
+                aria-current={i.href === current ? "page" : undefined}
+              >
+                {i.label}
+              </Link>
+            ))}
+          </Flyout>
+        );
+      })}
     </nav>
   );
 }

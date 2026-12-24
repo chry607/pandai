@@ -15,7 +15,7 @@ part is told. Every ranking is computed from the stored results when asked for; 
 stored, and worked out again when a disqualification or a rejudge changes a final result.
 
 Some take part out of competition (contest_entries.official; problem setters always do). Their row
-stands where it would have ranked, and changes nobody's place or points. The same goes for a replay:
+stands where it would have ranked, and changes nobody's place or points. The same goes for a virtual mock (a replay here):
 a finished contest on one person's own clock, started on the website, made of the practice runs sent
 in that time.
 """
@@ -30,7 +30,7 @@ import ratings
 import scoring
 from auth import current_user, require_role
 from db import get_conn
-from submissions import finish_if_done, is_setter, team_of
+from submissions import cap_of, finish_if_done, is_setter, team_of
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -145,13 +145,15 @@ def _names(conn, contest_id: int, kind: str, ids) -> dict[int, dict]:
 
 
 def _replayed(conn, c, t, user_id: int, started_at) -> list[scoring.Sub]:
-    """A replay's finals for one problem: of the practice runs sent in its time, the two best on
-    validation. Their times are moved into the contest's."""
-    subs = _subs(conn.execute("""select id, %s as who, splits, received_at - %s + %s as received_at from submissions
-                                 where user_id = %s and task_version_id = %s and contest_id is null
-                                   and status = 'done' and counted and received_at between %s and %s""",
+    """A replay's finals for one problem: of the practice runs sent in its time, up to the contest's cap,
+    the two best on validation. Their times are moved into the contest's."""
+    subs = _subs(conn.execute("""select id, %s as who, splits, received_at - %s + %s as received_at from (
+                                   select * from submissions where user_id = %s and task_version_id = %s
+                                     and contest_id is null and status <> 'uploading' and counted
+                                     and received_at between %s and %s order by received_at limit %s) s
+                                 where status = 'done'""",
                               (REPLAY, started_at, c["start_at"], user_id, t["tv"], started_at,
-                               started_at + (c["end_at"] - c["start_at"]))).fetchall())
+                               started_at + (c["end_at"] - c["start_at"]), cap_of(c, t["spec"]))).fetchall())
     finals = scoring.auto_select_finals(subs, [], t["spec"]["direction"])
     return [s for s in subs if s.id in finals]
 
@@ -248,7 +250,7 @@ def leaderboard(contest_id: int, as_student: bool = Query(default=False),
                                     (contest_id, user["id"])).fetchone()
     rows = standings(conn, c, tasks, until=c["freeze_at"] if frozen else None,
                      replay=replay and (replay["user_id"], replay["started_at"]))
-    names = _names(conn, contest_id, c["kind"], {r.who for r in rows} | set(out)) | {REPLAY: {"name": "Your replay"}}
+    names = _names(conn, contest_id, c["kind"], {r.who for r in rows} | set(out)) | {REPLAY: {"name": "Your virtual mock"}}
     me = team_of(conn, contest_id, user["id"]) if c["kind"] == "team" else user["id"]
 
     def person(i):

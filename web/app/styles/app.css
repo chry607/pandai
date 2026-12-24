@@ -1590,7 +1590,7 @@ select.input {
     min-width: 5rem;
   }
 }
-@media (max-width: 1080px) {
+@media (max-width: 1140px) {
   .bar,
   .top > .search,
   .top-me,
