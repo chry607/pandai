@@ -27,17 +27,22 @@
 }
 
 /* ── Docs ───────────────────────────────────────────────────────────────────── */
+/* As wide as a .page and in the same place: the text starts where it does on every page, the contents
+   are on its right. */
 .docs {
   display: grid;
-  grid-template-columns: 17rem minmax(0, 1fr);
+  max-width: 78rem;
+  grid-template-columns: minmax(0, 1fr) 17rem;
   align-items: start;
+  margin-inline: auto;
 }
 .docs .page {
-  max-width: 62rem;
   margin-inline: 0;
+  grid-area: 1 / 1;
 }
 .docs-nav {
   position: sticky;
+  grid-area: 1 / 2;
   top: var(--top);
   display: grid;
   max-height: calc(100dvh - var(--top));
@@ -45,7 +50,7 @@
   align-content: start;
   gap: 18px;
   overflow-y: auto;
-  padding: 38px 4px 40px var(--gutter);
+  padding: 38px var(--gutter) 40px 4px;
   scrollbar-width: none;
 }
 /* The search stays while the contents scroll. */
@@ -441,6 +446,10 @@
 @media (max-width: 1080px) {
   .docs {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .docs .page,
+  .docs-nav {
+    grid-area: auto;
   }
   .docs-nav {
     position: static;

@@ -19,6 +19,9 @@ export type Problem = {
   reference_wall_s: number | null;
   published_at: Date | null;
   published_by: string | null;
+  /** For a deleted one: since when, and in how many days it is gone for good. */
+  deleted_at: Date | null;
+  days_left: number | null;
   open_at: Date | null;
   /** Students have practised on it, so no contest can use it (schema.sql, contest_tasks_fresh). */
   practised: boolean;
@@ -29,27 +32,30 @@ export type Problem = {
   difficulty: Difficulty | null;
 };
 
+// api/publish.py EXPIRED: a problem without a current version was deleted at updated_at, and 30 days later
+// it is gone. Results may keep its row for longer, but nobody gets to see that.
 const PROBLEM = `select t.id, t.title, v.version, v.hf_repo, v.spec, v.min_by_split, v.sc_by_split,
     v.reference_wall_s, v.published_at, u.name as published_by, t.open_at, t.topics, t.difficulty,
+    case when v.id is null then t.updated_at end as deleted_at,
+    case when v.id is null then ceil(extract(epoch from t.updated_at + interval '30 days' - now()) / 86400)::int end as days_left,
     (select count(*)::int from task_versions x where x.task_id = t.id) as versions,
     exists (select 1 from task_versions x where x.task_id = t.id and x.practice_opened_at is not null) as practised,
     (select c.title from contests c join contest_tasks ct on ct.contest_id = c.id
        join task_versions x on x.id = ct.task_version_id
       where x.task_id = t.id and c.end_at > now() order by c.start_at limit 1) as contest
-  from tasks t left join task_versions v on v.id = t.current_version_id left join users u on u.id = v.published_by`;
+  from tasks t left join task_versions v on v.id = t.current_version_id left join users u on u.id = v.published_by
+  where (v.id is not null or t.updated_at > now() - interval '30 days')`;
 
 /** Every problem, deleted ones last: problem setters work on the set together. */
 export async function problems() {
   const { rows } = await pool.query<Problem>(
-    `${PROBLEM} order by v.published_at desc nulls last, t.id`,
+    `${PROBLEM} order by v.published_at desc nulls last, t.updated_at desc, t.id`,
   );
   return rows;
 }
 
 export async function problem(id: string) {
-  const { rows } = await pool.query<Problem>(`${PROBLEM} where t.id = $1`, [
-    id,
-  ]);
+  const { rows } = await pool.query<Problem>(`${PROBLEM} and t.id = $1`, [id]);
   return rows[0];
 }
 

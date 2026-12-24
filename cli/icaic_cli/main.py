@@ -26,7 +26,7 @@ Problem setters:
     pandai task publish <folder>          check, then upload; graded again on the real judge
     pandai task open <task-id>            let students practise on a published problem
     pandai task pull <task-id>            download a published problem's folder, to edit and republish
-    pandai task delete <task-id>          take a problem away; `restore` brings it back
+    pandai task delete <task-id>          take a problem away; `restore` brings it back within 30 days
     pandai task status <job-id>           result of an earlier publish
 """
 import argparse

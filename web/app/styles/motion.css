@@ -2,7 +2,9 @@
    React's <ViewTransition> (components/page.tsx) names what enters and leaves; the browser plays
    it on snapshots. Without support for it, pages simply change. */
 ::view-transition {
-  pointer-events: none; /* clicks reach the page underneath while it plays */
+  /* Clicks reach what lies underneath while it plays, but not what moves: that takes none until all of
+     it has ended. So the top bar has no name here, and everything is over in 280 ms. */
+  pointer-events: none;
 }
 ::view-transition-old(root) {
   display: none;
@@ -10,30 +12,11 @@
 ::view-transition-new(root) {
   animation: none;
 }
-/* Fixed reference points: the menu does not move with the pages. */
-::view-transition-group(top) {
-  z-index: 10;
-  animation: none;
-}
-::view-transition-old(top) {
-  display: none;
-}
-::view-transition-new(top) {
-  animation: none;
-}
-/* Signing in or out: it comes and goes with the page. */
-::view-transition-old(top):only-child {
-  display: block;
-  animation: fade-out 90ms ease-out both;
-}
-::view-transition-new(top):only-child {
-  animation: fade-in 220ms var(--ease-out) 50ms both;
-}
 /* The sun travels to where you are now. */
 ::view-transition-group(sun),
 ::view-transition-group(tab-sun) {
   z-index: 11;
-  animation-duration: 420ms;
+  animation-duration: 280ms;
   animation-timing-function: var(--ease-in-out);
 }
 ::view-transition-old(sun),
@@ -47,7 +30,7 @@
   height: 100%;
 }
 ::view-transition-group(.title) {
-  animation-duration: 360ms;
+  animation-duration: 280ms;
   animation-timing-function: var(--ease-in-out);
 }
 
@@ -56,8 +39,8 @@
 }
 ::view-transition-new(.swap) {
   animation:
-    fade-in 220ms var(--ease-out) 50ms both,
-    from-below 320ms var(--ease-out) 50ms both;
+    fade-in 180ms var(--ease-out) 40ms both,
+    from-below 240ms var(--ease-out) 40ms both;
 }
 ::view-transition-old(.forward) {
   animation:
@@ -66,8 +49,8 @@
 }
 ::view-transition-new(.forward) {
   animation:
-    fade-in 240ms var(--ease-out) 60ms both,
-    from-right 380ms var(--ease-out) 60ms both;
+    fade-in 180ms var(--ease-out) 40ms both,
+    from-right 240ms var(--ease-out) 40ms both;
 }
 ::view-transition-old(.back) {
   animation:
@@ -76,8 +59,8 @@
 }
 ::view-transition-new(.back) {
   animation:
-    fade-in 240ms var(--ease-out) 60ms both,
-    from-left 380ms var(--ease-out) 60ms both;
+    fade-in 180ms var(--ease-out) 40ms both,
+    from-left 240ms var(--ease-out) 40ms both;
 }
 
 @keyframes fade-in {

@@ -186,7 +186,7 @@ html:has(.top) {
   margin-inline: 14px auto;
 }
 .bar > a,
-.bar .flyout > button {
+.bar summary {
   position: relative;
   display: flex;
   height: 100%;
@@ -201,15 +201,16 @@ html:has(.top) {
   transition: color 140ms ease;
 }
 .bar > a[aria-current],
-.bar .flyout > button:is([data-inside], [aria-expanded="true"]) {
+.bar summary[data-inside],
+.bar [open] > summary {
   color: var(--ink);
 }
-.bar button svg {
+.bar summary svg {
   width: 14px;
   height: 14px;
   transition: transform 140ms var(--ease-out);
 }
-.bar button[aria-expanded="true"] svg {
+.bar [open] > summary svg {
   transform: rotate(180deg);
 }
 /* On the bar's edge, as on a horizon. */
@@ -224,7 +225,10 @@ html:has(.top) {
   position: relative;
   height: 100%;
 }
-.top-me > button {
+.flyout > summary::-webkit-details-marker {
+  display: none;
+}
+.top-me > summary {
   position: relative;
   display: grid;
   height: 100%;
@@ -1619,7 +1623,7 @@ select.input {
 /* All of an admin's menus on a small laptop. */
 @media (max-width: 1240px) {
   .bar > a,
-  .bar .flyout > button {
+  .bar summary {
     padding-inline: 6px;
   }
   .top > .search {

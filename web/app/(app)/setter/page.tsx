@@ -78,18 +78,11 @@ async function Bank() {
         )}
       </Section>
       {deleted.length > 0 && (
-        <Section title="Deleted">
-          <ul className="stack" style={{ gap: 8 }}>
-            {deleted.map((p) => (
-              <li key={p.id}>
-                <Link href={`/setter/problems/${p.id}`} className="link">
-                  {p.title}
-                </Link>{" "}
-                <span className="muted small">{p.id}</span>
-              </li>
-            ))}
-          </ul>
-        </Section>
+        <p className="small">
+          <Link href="/setter/deleted" className="link">
+            {plural(deleted.length, "deleted problem")}
+          </Link>
+        </p>
       )}
       {uploads.length > 0 && (
         <Section title={me.isAdmin ? "Latest uploads" : "Your latest uploads"}>

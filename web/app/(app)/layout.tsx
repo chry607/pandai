@@ -52,7 +52,7 @@ function Frame({
   children?: React.ReactNode;
 }) {
   return (
-    <header className="top" style={{ viewTransitionName: "top" }}>
+    <header className="top">
       <Link href={home} className="wordmark" aria-label="PandAI, home">
         Pand<i>AI</i>
         {home === "/home" && <Sun at={["/home"]} />}
@@ -90,6 +90,7 @@ async function menu(me: User): Promise<NavGroup[]> {
         { href: "/setter", label: "Problem bank" },
         { href: "/setter/contests", label: "Set contests" },
         { href: "/setter/upload", label: "Publish" },
+        { href: "/setter/deleted", label: "Deleted problems" },
       ],
     });
   if (me.isAdmin)

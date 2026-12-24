@@ -175,7 +175,7 @@ def delete(a):
     if not a.yes:
         _ask(f"Students and contests can't use {a.task_id} any more after this. Its results stay.\nDelete it?")
     api(load_config(), "DELETE", f"/admin/tasks/{urllib.parse.quote(a.task_id)}")
-    print(f"Deleted {a.task_id}. `pandai task restore {a.task_id}` brings it back.")
+    print(f"Deleted {a.task_id}. `pandai task restore {a.task_id}` brings it back within 30 days.")
 
 
 def restore(a):

@@ -207,13 +207,43 @@ def delete_task(task_id: str, user=Depends(coach), conn=Depends(get_conn)):
     return {"id": task_id, "deleted": True}
 
 
+# How long a deleted problem can be restored; the website's list of them says so too (web/app/(app)/setter/data.ts).
+# While a problem has no current version, updated_at is when it was deleted.
+EXPIRED = "current_version_id is null and updated_at <= now() - interval '30 days'"
+
+
+def purge_deleted(conn) -> list[str]:
+    """Removes problems deleted 30 days ago. One that was used keeps its rows, which nobody can restore
+    or see in the bank: contest results and submissions need them, and so does the rule that a practised
+    problem can't be in a contest. Files on Modal and Hugging Face stay: the dev and the production
+    site share them, and this database can't tell whether the other one still has the problem."""
+    ids = [r["id"] for r in conn.execute(f"""
+        select id from tasks t where {EXPIRED} and kit_public_at is null
+            and not exists (select 1 from submissions s where s.task_id = t.id)
+            and not exists (select 1 from clarifications q where q.task_id = t.id)
+            and not exists (select 1 from task_versions v where v.task_id = t.id and (
+                v.practice_opened_at is not null
+                or exists (select 1 from contest_tasks c where c.task_version_id = v.id)
+                or exists (select 1 from input_downloads d where d.task_version_id = v.id)))
+        for update skip locked""")]
+    if ids:
+        conn.execute("update posts set task_id = null where task_id = any(%s)", (ids,))
+        conn.execute("delete from problem_notes where task_id = any(%s)", (ids,))
+        conn.execute("delete from plan_tasks where task_id = any(%s)", (ids,))
+        conn.execute("delete from task_versions where task_id = any(%s)", (ids,))
+        conn.execute("delete from tasks where id = any(%s)", (ids,))
+        log.info("removed for good, 30 days after they were deleted: %s", ", ".join(ids))
+    return ids
+
+
 @router.post("/{task_id}/restore")
 def restore_task(task_id: str, user=Depends(coach), conn=Depends(get_conn)):
-    row = conn.execute("""update tasks set updated_at = now(), current_version_id = (
+    row = conn.execute(f"""update tasks set updated_at = now(), current_version_id = (
                               select id from task_versions where task_id = tasks.id order by published_at desc, id desc limit 1)
-                          where id = %s and current_version_id is null returning current_version_id as v""", (task_id,)).fetchone()
+                          where id = %s and current_version_id is null and not ({EXPIRED})
+                          returning current_version_id as v""", (task_id,)).fetchone()
     if row is None or row["v"] is None:
-        raise HTTPException(404, f"no deleted problem {task_id!r}")
+        raise HTTPException(404, f"no deleted problem {task_id!r}; 30 days after it was deleted a problem is gone for good")
     return {"id": task_id, "deleted": False}
 
 

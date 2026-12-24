@@ -3,7 +3,7 @@ import { ChevronDown, LogOut, Menu, Search, X } from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { signOut } from "@/app/(app)/actions";
 
 export type NavGroup = {
@@ -86,7 +86,10 @@ export function BarNav({ groups }: { groups: NavGroup[] }) {
   );
 }
 
-/** A button in the bar with a few links below it. */
+/**
+ * A name in the bar with a few links below it. A <details>, so that it opens without our JavaScript too:
+ * while the page still loads, or when something in the browser stops it.
+ */
 export function Flyout({
   label,
   name,
@@ -102,54 +105,50 @@ export function Flyout({
   className?: string;
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
-    if (!open) return;
+    const close = () => {
+      if (root.current) root.current.open = false;
+    };
     const away = (e: Event) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
+      if (!root.current?.contains(e.target as Node)) close();
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOpen(false);
-      button.current?.focus();
+      if (e.key !== "Escape" || !root.current?.open) return;
+      close();
+      root.current.querySelector("summary")?.focus();
     };
-    const back = () => setOpen(false);
     document.addEventListener("pointerdown", away);
     document.addEventListener("focusin", away);
     document.addEventListener("keydown", escape);
-    addEventListener("popstate", back);
+    addEventListener("popstate", close);
     return () => {
       document.removeEventListener("pointerdown", away);
       document.removeEventListener("focusin", away);
       document.removeEventListener("keydown", escape);
-      removeEventListener("popstate", back);
+      removeEventListener("popstate", close);
     };
-  }, [open]);
+  }, []);
   return (
-    <div className={`flyout ${className}`} ref={root}>
-      <button
-        type="button"
-        ref={button}
-        aria-expanded={open}
-        aria-label={name}
-        data-inside={inside || undefined}
-        onClick={() => setOpen(!open)}
-      >
+    // It may be open already when React arrives.
+    <details
+      className={`flyout ${className}`}
+      name="flyout"
+      ref={root}
+      suppressHydrationWarning
+    >
+      <summary aria-label={name} data-inside={inside || undefined}>
         {label}
-      </button>
-      {open && (
-        <div
-          className="flyout-list"
-          onClick={(e) => {
-            if ((e.target as Element).closest("a")) setOpen(false);
-          }}
-        >
-          {children}
-        </div>
-      )}
-    </div>
+      </summary>
+      <div
+        className="flyout-list"
+        onClick={(e) => {
+          if ((e.target as Element).closest("a")) root.current!.open = false;
+        }}
+      >
+        {children}
+      </div>
+    </details>
   );
 }
 

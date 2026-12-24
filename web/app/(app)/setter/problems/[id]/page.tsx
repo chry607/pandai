@@ -41,7 +41,7 @@ export default function SetterProblemPage(props: Props) {
 /** What the state means, and what can be done about it. */
 function explain(p: Problem) {
   if (!p.version)
-    return "Students and contests can’t use it. Its results are kept, and restoring it brings it back hidden from students.";
+    return `Students and contests can’t use it. Restoring it brings it back hidden from students. It is gone for good in ${plural(p.days_left ?? 0, "day")}.`;
   if (p.contest)
     return "Students can’t practise it until that contest ends. It opens by itself once the contest is final. Until then it can’t be deleted, unless you take it out of the contest.";
   if (p.open_at)
@@ -93,7 +93,7 @@ async function Manage({ params, searchParams }: Props) {
                   label="Delete"
                   busy="Deleting…"
                   className="button danger"
-                  confirm={`Delete “${p.title}”? Students and contests can’t use it any more. Its results are kept, and you can restore it later.`}
+                  confirm={`Delete “${p.title}”? Students and contests can’t use it any more. You can restore it for 30 days, then it is gone for good. Results students already have are kept.`}
                 />
               )}
             </>

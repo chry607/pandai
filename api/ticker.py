@@ -1,5 +1,5 @@
 """Background upkeep while the API is up: records finished gradings and publishings, starts the
-gradings that waited, makes a contest's kits public when it starts and finalizes ended contests.
+gradings that waited, makes a contest's kits public when it starts, finalizes ended contests and removes problems deleted 30 days ago.
 
 Pages do most of this on demand too, so nothing breaks while Render's free plan has the API asleep.
 Between jobs the thread leaves the database alone: Neon's free compute hours only count while
@@ -42,6 +42,8 @@ def tick() -> float:
     with connect() as conn:
         for c in conn.execute("select id from contests where finalized_at is null and end_at <= now()").fetchall():
             contests.finalize_if_due(conn, c["id"])
+    with connect() as conn:
+        publish.purge_deleted(conn)
     with connect() as conn:
         n = conn.execute("""select
             exists (select 1 from submissions where status = 'running')

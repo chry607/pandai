@@ -326,6 +326,32 @@ def test_a_deleted_problem_is_gone_but_its_past_is_not(world):
         world.contest(tv)
 
 
+def test_after_30_days_a_deleted_problem_is_gone_for_good(world):
+    from db import connect
+    from publish import purge_deleted
+    coach, ana = world.user("coach", "coach"), world.user("ana")
+    for t in ("unused", "used", "recent", "live"):
+        world.task(t, opened=t == "used")
+    world.sql("update tasks set kit_public_at = null")
+    assert ana.practise("used").status_code == 200
+    for t in ("unused", "used", "recent"):
+        assert coach.delete(f"/admin/tasks/{t}").status_code == 200
+    world.sql("insert into posts (user_id, title, body, task_id) values (1, 'Hi', 'About it', 'unused')")
+    world.sql("insert into problem_notes (user_id, task_id, saved) values (2, 'unused', true)")
+    world.sql("insert into plans (title, created_by) values ('Plan', 1)")
+    world.sql("insert into plan_tasks (plan_id, task_id, position) values (1, 'unused', 1)")
+    world.sql("update tasks set updated_at = now() - interval '29 days 23 hours' where id = 'recent'")
+    world.sql("update tasks set updated_at = now() - interval '30 days' where id <> 'recent'")  # 'live' too: only old
+    with connect() as conn:
+        assert purge_deleted(conn) == ["unused"]
+    assert [r["id"] for r in world.sql("select id from tasks order by id")] == ["live", "recent", "used"]
+    assert world.sql("select task_id from posts") == [{"task_id": None}]
+    assert world.sql("select count(*) as n from submissions")[0]["n"] == 1
+    assert coach.post("/admin/tasks/unused/restore").status_code == 404
+    assert coach.post("/admin/tasks/used/restore").status_code == 404      # its rows are there, for the results only
+    assert coach.post("/admin/tasks/recent/restore").status_code == 200
+
+
 def test_a_problem_in_a_contest_that_is_not_over_stays(world):
     coach = world.user("coach", "coach")
     cid = world.contest(world.task("tab", opened=False))

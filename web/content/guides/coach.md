@@ -41,7 +41,7 @@ pandai task kit <problem>          # what students will get, as a zip: for the b
 pandai task publish <problem>      # checks, then uploads; graded again on the real judge; students don't see it yet
 pandai task open <problem>         # only for a practice problem: let students practise on it
 pandai task pull <problem>         # later, on any computer: the published folder, to edit and republish
-pandai task delete <problem>       # take it away; `pandai task restore <problem>` brings it back
+pandai task delete <problem>       # take it away; `pandai task restore <problem>` brings it back within 30 days
 ```
 
 Publishing also works on the website: [Publish](/setter/upload), with the folder as a zip. In the [problem bank](/setter) you can tick some or all problems, and make a contest with them, open them for practice, or delete them.
@@ -118,6 +118,7 @@ def score(outputs, labels_dir: Path) -> float:
 
 **What the platform does around these functions:**
 - **One run for all splits.** `run` receives the prevalidation, validation and test inputs together, so training happens once.
+- **Loading data is the grader's job.** `load_inputs` opens and decodes every file, and `run` hands the solution data that is ready to use: arrays, tables, pictures, never a path or the bytes of a file. Students write only the solution. Preparing the data further, such as scaling or features, belongs there.
 - **The student-facing interface is yours to choose.** `solution.train()`/`predict()`, a `Predictor` class, an `Agent.act()`: whatever `run` calls. Repeat it exactly in the statement and the starter.
 - **Verdicts:**
   - an exception in `validate`, or a missing entry point → **PE**;
@@ -217,7 +218,8 @@ or another problem has the same title or statement, it says so and asks. `--yes`
 **Deleting it.** **Delete the problem** on its page, or `pandai task delete <task-id>`. Students and new contests can't use it
 any more. Past contests, submissions and scores stay, and so does the rule that a problem students have practised on can't be
 in a contest, even if you publish it again under the same id. A problem in a contest that isn't over can't be deleted.
-Files that were already public on Hugging Face stay there.
+For 30 days it is listed under [Deleted problems](/setter/deleted), where you can restore it. After that it is gone for good.
+If it was opened for practice or used in a contest, its results stay. Its stored files, such as the kit on Hugging Face, stay too.
 
 ## Interactive problems
 For "choosing actions in interactive environments" (syllabus sections 6 and 11). The hidden data, such as a map or the environment's state, would be the answer. With `interactive: true` in `task.yaml` the judge keeps it away from the solution:
