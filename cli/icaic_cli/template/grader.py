@@ -1,4 +1,4 @@
-"""Judge for tabular-demo. Public: it ships in the kit."""
+"""This task's judge. Public: it ships in the kit, so nothing secret belongs here."""
 from pathlib import Path
 
 import numpy as np

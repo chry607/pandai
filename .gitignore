@@ -5,7 +5,7 @@ __pycache__
 */.pytest_cache
 
 .agents
-.venv.git-backup/
+.venv/
 .git-backup/
 
 .env
@@ -24,3 +24,11 @@ tasks/generators/
 build/
 *.egg-info/
 .taste-skill/
+# The local demo's bucket and judge: hidden inputs and labels of the demo problems
+dev/data/
+.DS_Store
+node_modules/
+ICAICSyllabus20260720.pdf
+
+tasks
+sample_problems

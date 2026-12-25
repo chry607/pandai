@@ -1,0 +1,9 @@
+id: jeepney-eta
+title: Jeepney trip times (regression)
+metric: RMSE (minutes)
+direction: lower
+time_limit_s: 900
+size_limit_mb: 10
+gpu: false
+test_visibility: after_date
+entry: solution.py

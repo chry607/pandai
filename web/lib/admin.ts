@@ -41,8 +41,9 @@ export const requireAdmin = cache(async (): Promise<Admin> => {
   };
 });
 
-/** The plan's hard cap on Modal spend per month (PLAN.md §12). */
+/** Modal's own hard stop per month (PLAN.md §13), and the point where the API stops grading mocks. */
 export const MODAL_BUDGET_USD = 30;
+export const MODAL_GUARD_USD = Number(process.env.MODAL_BUDGET_GUARD ?? 29); // api/quotas.py
 /** The Neon project behind this site (web/.neon). */
 export const NEON_PROJECT_ID = "holy-morning-03010571";
 
@@ -69,5 +70,5 @@ export const currentBranch = cache(async () => {
     "select current_setting('neon.branch_id', true) as id",
   );
   const id = rows[0]?.id ?? null;
-  return { id, name: id ? (BRANCH_NAME[id] ?? id) : "unknown" };
+  return { id, name: id ? (BRANCH_NAME[id] ?? id) : "local" };
 });

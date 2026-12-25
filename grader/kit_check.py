@@ -3,14 +3,13 @@
     python check.py                   # grades solution.py (or solution.ipynb)
     python check.py my_other_try.py
 
-Needs no internet and no account. Real T4 timing comes from prevalidation after you submit.
+Needs no internet and no account. `pandai submit` puts the solution on the website with its score.
 """
 import json
 import math
 import subprocess
 import sys
 import tempfile
-from importlib import metadata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -21,29 +20,17 @@ import outputs_io  # noqa: E402
 MANIFEST = json.loads((ICAIC / "manifest.json").read_text())
 
 
-def warn_on_package_drift():
-    for line in (ICAIC / "requirements-contest.txt").read_text().splitlines():
-        if "==" not in line or line.startswith("#"):
-            continue
-        name, want = line.split("==")
-        try:
-            have = metadata.version(name)
-        except metadata.PackageNotFoundError:
-            have = None
-        if have != want:
-            print(f"warning: {name} {have or 'not installed'} here, the grader uses {want}")
-
-
 def main():
     entry = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / MANIFEST["entry"]
     limit = MANIFEST["time_limit_s"]
-    warn_on_package_drift()
     public = ROOT / "data" / "public"
+    pins = (ICAIC / "requirements-contest.txt").read_text().split()
     with tempfile.TemporaryDirectory() as out:
         out = Path(out)
         cmd = [sys.executable, "-I", str(ICAIC / "harness.py"), "--grader", str(ICAIC / "grader.py"),
-               "--entry", str(entry.resolve()), "--public", str(public), "--out", str(out),
-               "--time-limit", str(limit), f"--split=dev={public / 'dev' / 'inputs'}"]
+               "--entry", str(entry.resolve()), "--public", str(public), "--packages", ",".join(pins),
+               "--out", str(out), "--time-limit", str(limit), f"--split=dev={public / 'dev' / 'inputs'}"]
+        cmd += ["--interactive"] * MANIFEST["interactive"]
         try:
             subprocess.run(cmd, cwd=entry.resolve().parent, timeout=limit + 30)
         except subprocess.TimeoutExpired:
@@ -56,7 +43,8 @@ def main():
         verdict = {"ok": "OK", "pe": "PE", "tle": "TLE"}.get(result.get("status"), "RE")
         for line in result.get("skipped", []):
             print(f"skipped notebook magic: {line}")
-        print(f"time: {result.get('wall_s')}s of {limit}s   peak memory: {result.get('peak_rss_mb')} MB")
+        peak = f"   peak memory: {result['peak_rss_mb']} MB" if result.get("peak_rss_mb") else ""
+        print(f"time: {result.get('wall_s')}s of {limit}s{peak}")
         if verdict == "OK":
             sys.path.insert(0, str(ICAIC))
             import grader  # the task's grader.py

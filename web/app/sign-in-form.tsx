@@ -1,5 +1,6 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { Label } from "@/components/motion";
 import { signInWithStudentNumber } from "./sign-in-action";
 
 export function SignInForm() {
@@ -8,17 +9,23 @@ export function SignInForm() {
     null,
   );
   const error = state?.error;
+  // Controlled, so a wrong password doesn't clear it (React resets a form after its action).
+  const [studentNumber, setStudentNumber] = useState("");
 
   return (
     <form
       action={action}
-      className="signin"
+      className="welcome-form"
       aria-describedby={error ? "signin-error" : undefined}
     >
-      <label className="field">
-        <span>Student number</span>
+      <div className="field">
+        <label htmlFor="student-number">Student number</label>
         <input
+          id="student-number"
+          className="input num"
           name="studentNumber"
+          value={studentNumber}
+          onChange={(e) => setStudentNumber(e.target.value)}
           type="text"
           inputMode="numeric"
           pattern="[0-9]{9}"
@@ -29,23 +36,28 @@ export function SignInForm() {
           spellCheck={false}
           required
         />
-      </label>
-      <label className="field">
-        <span>Password</span>
+      </div>
+      <div className="field">
+        <label htmlFor="password">Password</label>
         <input
+          id="password"
+          className="input"
           name="password"
           type="password"
           autoComplete="current-password"
           required
         />
-      </label>
-      {error && (
-        <p id="signin-error" role="alert" className="signin-error">
+      </div>
+      {error && !pending && (
+        <p id="signin-error" role="alert" className="error-text">
           {error}
         </p>
       )}
-      <button type="submit" disabled={pending} className="signin-button">
-        {pending ? "Signing in…" : "Sign in"}
+      <button type="submit" disabled={pending} className="button primary">
+        <Label
+          text={pending ? "Signing in…" : "Sign in"}
+          options={["Signing in…", "Sign in"]}
+        />
       </button>
     </form>
   );

@@ -1,5 +1,6 @@
 "use client";
 import { useActionState } from "react";
+import { Label } from "@/components/motion";
 import { setOwnPassword } from "./actions";
 
 export function SetPasswordForm({ username }: { username: string }) {
@@ -8,7 +9,7 @@ export function SetPasswordForm({ username }: { username: string }) {
   return (
     <form
       action={action}
-      className="signin"
+      className="welcome-form"
       aria-describedby={error ? "set-error" : undefined}
     >
       {/* Lets password managers save the new password under the right account. */}
@@ -20,46 +21,55 @@ export function SetPasswordForm({ username }: { username: string }) {
         readOnly
         hidden
       />
-      <label className="field">
-        <span>Password you were given</span>
+      <div className="field">
+        <label htmlFor="current">Password you were given</label>
         <input
+          id="current"
+          className="input"
           name="current"
           type="password"
           autoComplete="current-password"
           required
         />
-      </label>
-      <label className="field">
-        <span>New password</span>
+      </div>
+      <div className="field">
+        <label htmlFor="new">New password</label>
         <input
+          id="new"
+          className="input"
           name="password"
           type="password"
           autoComplete="new-password"
           minLength={8}
-          aria-describedby="set-hint"
+          aria-describedby="new-note"
           required
         />
-      </label>
-      <label className="field">
-        <span>New password again</span>
+        <p id="new-note" className="field-note">
+          At least 8 characters.
+        </p>
+      </div>
+      <div className="field">
+        <label htmlFor="again">New password again</label>
         <input
+          id="again"
+          className="input"
           name="again"
           type="password"
           autoComplete="new-password"
           minLength={8}
           required
         />
-      </label>
-      <p id="set-hint" className="set-hint">
-        At least 8 characters. Only you will know it.
-      </p>
-      {error && (
-        <p id="set-error" role="alert" className="signin-error">
+      </div>
+      {error && !pending && (
+        <p id="set-error" role="alert" className="error-text">
           {error}
         </p>
       )}
-      <button type="submit" disabled={pending} className="signin-button">
-        {pending ? "Saving…" : "Save password"}
+      <button type="submit" disabled={pending} className="button primary">
+        <Label
+          text={pending ? "Saving…" : "Save password"}
+          options={["Saving…", "Save password"]}
+        />
       </button>
     </form>
   );

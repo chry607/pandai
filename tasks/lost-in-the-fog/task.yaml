@@ -7,3 +7,4 @@ size_limit_mb: 10
 gpu: false
 test_visibility: after_date
 entry: solution.py
+interactive: true         # the maps are the answer: practice on the public ones only

@@ -2,25 +2,48 @@
 
     python -m grader.local tasks/<task-id> path/to/solution.py
 
-For authoring and tests. It runs the harness in a separate process with a time limit, but it
-is NOT a sandbox: no network block, no memory limit. Verdicts and scores match Modal's.
+For authoring, tests and practice (`pandai submit` uses run_harness). It runs the harness in a
+separate process and stops it at the time and memory limits (watch.py), but it is NOT a sandbox: no
+network block. Verdicts and scores match Modal's.
 """
 import argparse
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from grader import taskpkg, verdicts
+from grader import image, taskpkg, verdicts, watch
 
 HARNESS = Path(__file__).resolve().parent / "sandbox" / "harness.py"
+# How long after the limit the harness is stopped from outside. Its own timer ends most runs on time, but
+# can't interrupt a long call into a library, and Windows has none.
+SLACK_S = 30 if hasattr(signal, "setitimer") else 0
+
+
+def run_harness(grader, entry, public, splits: dict[str, Path], out, *, time_limit=0,
+                interactive=False, delete_inputs=False, show_output=False) -> verdicts.RunInfo:
+    """One run of an entry file on these splits. delete_inputs removes the split folders before
+    the solution starts: pass copies."""
+    entry = Path(entry).resolve()
+    cmd = [sys.executable, "-I", str(HARNESS), "--grader", str(grader), "--entry", str(entry),
+           "--public", str(public), "--packages", ",".join(image.PINS), "--out", str(out),
+           "--time-limit", str(time_limit)]
+    cmd += [f"--split={name}={folder}" for name, folder in splits.items()]
+    cmd += ["--interactive"] * interactive + ["--delete-inputs"] * delete_inputs
+    pipe = None if show_output else subprocess.PIPE
+    proc, stopped = watch.run(cmd, seconds=time_limit and time_limit + SLACK_S, memory=True,
+                              cwd=entry.parent, stdout=pipe, stderr=pipe, text=True)
+    if stopped == "time":
+        return verdicts.RunInfo(out_dir=Path(out), timed_out=True)
+    return verdicts.RunInfo(out_dir=Path(out), oom=stopped == "memory", exit_code=proc.returncode,
+                            stderr_tail=(proc.stderr or "")[-2000:])
 
 
 def run(task_dir, solution, *, time_limit=None, splits=taskpkg.SPLITS) -> verdicts.Judgement:
     task_dir, solution = Path(task_dir).resolve(), Path(solution).resolve()
     spec = taskpkg.load_spec(task_dir)
-    limit = time_limit or spec.time_limit_s
     private = task_dir / "data" / "private"
     with tempfile.TemporaryDirectory(prefix="icaic-") as tmp:
         tmp = Path(tmp)
@@ -30,17 +53,14 @@ def run(task_dir, solution, *, time_limit=None, splits=taskpkg.SPLITS) -> verdic
         else:
             sub.mkdir()
             shutil.copy(solution, sub / spec.entry)  # baseline.py / reference.py run as the entry
-        out = tmp / "out"
-        cmd = [sys.executable, "-I", str(HARNESS), "--grader", str(task_dir / "grader.py"),
-               "--entry", str(sub / spec.entry), "--public", str(task_dir / "data" / "public"),
-               "--out", str(out), "--time-limit", str(limit)]
-        cmd += [f"--split={s}={private / s / 'inputs'}" for s in splits]
-        info = verdicts.RunInfo(out_dir=out)
-        try:
-            proc = subprocess.run(cmd, cwd=sub, capture_output=True, text=True, timeout=limit + 30)
-            info.exit_code, info.stderr_tail = proc.returncode, proc.stderr[-2000:]
-        except subprocess.TimeoutExpired:
-            info.timed_out = True
+        # Copies, deleted once load_inputs returns, as in practice: a grader that reads its hidden
+        # files later than that must fail here, before the task is published.
+        inputs = {s: tmp / "inputs" / s for s in splits}
+        for s, folder in inputs.items():
+            shutil.copytree(private / s / "inputs", folder)
+        info = run_harness(task_dir / "grader.py", sub / spec.entry, task_dir / "data" / "public", inputs,
+                           tmp / "out", time_limit=time_limit or spec.time_limit_s,
+                           interactive=spec.interactive, delete_inputs=True)
         return verdicts.judge(info, task_dir / "grader.py", {s: private / s / "labels" for s in splits})
 
 

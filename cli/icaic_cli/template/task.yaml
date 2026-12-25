@@ -5,5 +5,7 @@ direction: higher         # higher | lower
 time_limit_s: 900         # the whole run: training + every split
 size_limit_mb: 10
 gpu: false                # true → graded on a T4
-test_visibility: after_date   # hidden | after_submission | after_date
+# When students see test scores: after_date = once a contest with this problem is final,
+# after_submission = at once (for a problem that is only for practice), hidden = never
+test_visibility: after_date
 entry: solution.py        # solution.py | solution.ipynb

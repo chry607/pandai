@@ -1,19 +1,11 @@
 import type { Metadata } from "next";
-import { Newsreader } from "next/font/google";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { Welcome } from "@/components/welcome";
 import { auth } from "@/lib/auth/server";
 import { pool } from "@/lib/db";
-import { OblationPhoto } from "../oblation-photo";
 import { SetPasswordForm } from "./form";
-import "../welcome.css";
-
-const newsreader = Newsreader({
-  subsets: ["latin"],
-  weight: ["300", "400", "500"],
-  variable: "--font-newsreader",
-});
 
 export const metadata: Metadata = {
   title: "Choose your password · PandAI",
@@ -22,23 +14,18 @@ export const metadata: Metadata = {
 
 export default function SetPasswordPage() {
   return (
-    <main className={`welcome ${newsreader.variable}`}>
-      <OblationPhoto />
-      <div className="welcome-body">
-        <h1 className="welcome-title">
-          <span className="welcome-line">Choose your password.</span>
-        </h1>
-        <p className="welcome-lead">
-          The password you signed in with was set by an admin. Replace it with
-          one only you know.
+    <Welcome>
+      <div>
+        <h1 className="welcome-title">Choose your password.</h1>
+        <p className="welcome-lede">
+          An admin set the one you signed in with. Replace it with one only you
+          know.
         </p>
-        <section className="welcome-signin" aria-label="New password">
-          <Suspense fallback={null}>
-            <Form />
-          </Suspense>
-        </section>
       </div>
-    </main>
+      <Suspense fallback={null}>
+        <Form />
+      </Suspense>
+    </Welcome>
   );
 }
 

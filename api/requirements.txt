@@ -5,6 +5,7 @@ pydantic
 pydantic-settings
 python-dotenv
 httpx
+pyjwt[crypto]
 requests
 psycopg[binary]==3.3.10
 boto3==1.45.5

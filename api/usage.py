@@ -52,8 +52,8 @@ def sync_modal(conn) -> int:
 
 
 VOLUMES = ("icaic-task-inputs", "icaic-task-labels")  # grader/runner.py
-# Hidden-data backup prefixes in R2 (PLAN.md): kept per task and version, everything else per prefix.
-R2_PER_VERSION = ("inputs", "labels")
+# Hidden inputs for practice (inputs/<task>/<version>/) are listed per version, the rest per prefix.
+R2_PER_VERSION = "inputs"
 # Cloudflare's R2 operation classes. Deletes and aborted uploads are free; everything else is class B.
 CLASS_A = {"ListBuckets", "PutBucket", "ListObjects", "PutObject", "CopyObject", "CompleteMultipartUpload",
            "CreateMultipartUpload", "ListMultipartUploads", "UploadPart", "UploadPartCopy", "ListParts",
@@ -79,7 +79,7 @@ def sync_r2(conn) -> int:
     for page in storage.client().get_paginator("list_objects_v2").paginate(Bucket=storage.bucket()):
         for o in page.get("Contents", []):
             parts = o["Key"].split("/")
-            key = "/".join(parts[:3]) if parts[0] in R2_PER_VERSION and len(parts) > 3 else (
+            key = "/".join(parts[:3]) if parts[0] == R2_PER_VERSION and len(parts) > 3 else (
                 parts[0] if len(parts) > 1 else "(top level)")
             a = areas.setdefault(key, [0, 0])
             a[0] += o["Size"]

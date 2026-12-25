@@ -1,48 +1,54 @@
-import type { Metadata } from "next";
-import { Geist_Mono, Public_Sans } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Newsreader, Public_Sans } from "next/font/google";
 import { Suspense } from "react";
+import { applyLook } from "@/lib/prefs";
+import { isProduction } from "@/lib/site";
 import "./globals.css";
 import { TrackViews } from "./track-views";
 
-// The text face for app screens (the welcome page sets its own Newsreader).
-const publicSans = Public_Sans({
-  variable: "--font-sans",
+/** Everything people read and work in. */
+const publicSans = Public_Sans({ variable: "--font-text", subsets: ["latin"] });
+/** Titles, the wordmark, the clock and the big scores. */
+const newsreader = Newsreader({
+  variable: "--font-newsreader",
   subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+  style: ["normal", "italic"],
+  axes: ["opsz"],
 });
 
 export const metadata: Metadata = {
-  title: "PandAI · ICAIC mock contests",
-  description: "PandAI, the ICAIC mock contest platform.",
+  title: "PandAI",
+  description: "Practice and mock contests for UP Diliman’s ICAIC team.",
 };
-
-// Vercel sets VERCEL_ENV to "production" only for the production deployment;
-// the dev branch's preview deployments and local `next dev` get the banner.
-const isProduction = process.env.VERCEL_ENV === "production";
+export const viewport: Viewport = { themeColor: "#100b0e" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`dark ${publicSans.variable} ${geistMono.variable} h-full antialiased`}
-      style={{ colorScheme: "dark" }}
+      // What somebody chose on the account page comes before the first paint, from the script below.
+      data-theme="dusk"
+      data-accent="sunset"
+      data-motion="full"
+      suppressHydrationWarning
+      className={`${publicSans.variable} ${newsreader.variable}`}
+      style={
+        isProduction ? undefined : ({ "--bar": "24px" } as React.CSSProperties)
+      }
     >
-      <body
-        className={`min-h-full flex flex-col ${isProduction ? "" : "pb-8"}`}
-      >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{(${applyLook.toString()})()}catch{}`,
+          }}
+        />
+      </head>
+      <body>
+        {!isProduction && <div className="dev-bar">Development page</div>}
         {children}
         <Suspense fallback={null}>
           <TrackViews />
         </Suspense>
-        {!isProduction && (
-          <footer className="fixed inset-x-0 bottom-0 z-50 flex h-8 items-center justify-center bg-amber-400 text-sm font-medium text-black">
-            Development page
-          </footer>
-        )}
       </body>
     </html>
   );

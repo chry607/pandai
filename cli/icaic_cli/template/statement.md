@@ -13,7 +13,7 @@ TODO: what is in `data/public/`, and what the dev split is.
 ## Local testing
 
 ```bash
-python check.py
+pandai test
 ```
 
-Runs your solution on the dev split with the judge's own code and package versions.
+Runs your solution on the dev split with the judge's own code (without `pandai`: `python check.py`).
