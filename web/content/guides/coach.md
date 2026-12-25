@@ -25,7 +25,7 @@ It asks seven short questions: the title, what the problem is about, where the t
 
 - **The table:** at least 100 rows with an answer, better a few hundred or more. The answer is a number, or one of up to 20 kinds with at least 20 rows each. Empty cells elsewhere are fine.
 - **Rows that belong together** (ten measurements of one sample, say) can end up on both sides, which makes the problem too easy. Keep one row per sample.
-- **The solutions** it writes already work: the baseline is worth 0 points, the reference sets the top. A better reference makes a better scale.
+- **The solutions** it writes already work: the starter guesses at random and earns 0 points, the baseline is the best answer without looking at the data, the reference sets the top. A better reference makes a better scale.
 - **To upload:** `pandai task publish <problem>`. It checks everything on your computer first and uploads nothing if something is wrong.
 - **Another table later:** `pandai task data <problem> <table.csv>`, with the same columns.
 
@@ -47,6 +47,8 @@ pandai task delete <problem>       # take it away; `pandai task restore <problem
 Publishing also works on the website: [Publish](/setter/upload), with the folder as a zip. In the [problem bank](/setter) you can tick some or all problems, and make a contest with them, open them for practice, or delete them.
 
 **The starter** should run and give valid answers, but earn 0 points on the hidden tests, so that students begin with something that works and nobody can hand it in as it is. `pandai task test` tells you if it doesn't.
+
+**CPU or GPU** is the `gpu` line in `task.yaml`, and holds for everybody's submissions. A GPU costs more, so `pandai task test` and `pandai task publish` tell you when that line and your reference solution don't fit together. You decide.
 
 Nothing goes to the website until publishing accepts the folder. It takes only the files listed in the next part; anything else in the folder stays on your computer. Still keep your data generator **outside** the folder, so it can't end up in a package directory by mistake.
 
@@ -118,6 +120,8 @@ def score(outputs, labels_dir: Path) -> float:
 
 **What the platform does around these functions:**
 - **One run for all splits.** `run` receives the prevalidation, validation and test inputs together, so training happens once.
+- **Show, don't only tell.** A student who opens a problem should see at once what comes in and what goes out. The example `statement.md` has the places for it: the job in three steps, one real example with its right answer and why, a table of everything the functions get (type, shape, from where to where), and a sample of what to return. For pictures, sound or a game, save a picture or a GIF as `data/public/example.png` and write `![What it shows](data/public/example.png)`. Use only public data for examples. The picture appears on the website once students can see the problem; in your own preview before that it is missing.
+- **Type hints.** Give `train` and `predict` in the starter the types they get and return, such as `def predict(model: Any, X: pd.DataFrame) -> np.ndarray:`.
 - **Loading data is the grader's job.** `load_inputs` opens and decodes every file, and `run` hands the solution data that is ready to use: arrays, tables, pictures, never a path or the bytes of a file. Students write only the solution. Preparing the data further, such as scaling or features, belongs there.
 - **The student-facing interface is yours to choose.** `solution.train()`/`predict()`, a `Predictor` class, an `Agent.act()`: whatever `run` calls. Repeat it exactly in the statement and the starter.
 - **Verdicts:**
@@ -248,14 +252,14 @@ If a solution can be judged without watching it act, a normal problem is simpler
 - **What you can still change.** Before the start: everything. While it runs: the title, note, length, freeze and submission limits. Afterwards: the title and note. A contest nobody has submitted to can be deleted.
 - **Submissions.** 10 for a CPU problem and 6 for a GPU problem to begin with, per person or per team. Every run costs judge time, on a GPU the most. Practice costs almost nothing and has no limit. A [virtual mock](/contests) of a finished contest keeps its limits.
 - **Teams.** Exactly three people, set before the start. A team is one participant: its members share the submissions, the limit and the finals.
-- **During the contest** the leaderboard uses validation scores. After the freeze students see it as it was then; you always see it live, and can switch to the students' view.
+- **During the contest** each problem has its own leaderboard, with the raw validation scores. There is no overall one for now. After the freeze students see it as it was then; you always see it live, and can switch to the students' view.
 - **Announcements and questions.** Students ask on the contest's **Questions** tab. You answer there, to the one who asked or to everyone. An announcement pops up on every participant's screen, whatever page they are on.
 - **Finals.** Each participant picks up to two submissions per problem. Missing picks are filled with their best validation scores.
-- **After the end**, once the last submissions are graded, the final ranking appears by itself. It uses the finals' **test** scores: 100 points per problem for the reference (90 % of the way from the baseline to your `reference.py`) or the best final, whichever is higher. Ties go to less time.
+- **After the end**, once the last submissions are graded, the leaderboards show the finals' **test** scores by themselves. For the ratings, scores become points: 100 points per problem for the reference (90 % of the way from the baseline to your `reference.py`) or the best final, whichever is higher. Ties go to less time.
 - **Judging again.** If a result looks wrong, open the submission and press **Judge it again**. The ranking and the ratings follow.
 - **If the month's judge budget runs out**, new submissions wait as **Waiting** instead of failing, and start once the budget is raised or the month is over. The admin sees this under **Overview**.
 
-Your contest page lists every submission (who, problem, verdict, scores, finals), with real names and downloads. Each problem's page in the **Problem bank** lists all of its submissions, from practice and contests, and who has downloaded its hidden inputs.
+The contest's **Submissions** tab shows everybody's, one problem at a time. Your contest page lists every submission (who, problem, verdict, scores, finals), with real names and downloads. Each problem's page in the **Problem bank** lists all of its submissions, from practice and contests, and who has downloaded its hidden inputs.
 
 ### Who counts
 | | On the leaderboard | Changes others' places and points | Rating |

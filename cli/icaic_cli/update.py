@@ -22,13 +22,13 @@ def _commands(dist: metadata.Distribution, url: str, extra: str) -> list[list[st
     wanted = f"pandai{extra} @ {url}"
     if (dist.read_text("INSTALLER") or "").strip() == "uv" and shutil.which("uv"):
         return [["uv", "pip", "install", "--python", sys.executable, "--reinstall-package", "pandai", wanted]]
-    # pandai's version number stays the same, so pip would leave it alone: pandai first, then what it needs.
+    # pip leaves a version it has alone, also if its files changed: pandai first, then what it needs.
     pip = [sys.executable, "-m", "pip", "install"]
     return [[*pip, "--force-reinstall", "--no-deps", f"pandai @ {url}"], [*pip, wanted]]
 
 
 def update():
-    dist = metadata.distribution("pandai")
+    dist, before = metadata.distribution("pandai"), metadata.version("pandai")
     origin = json.loads(dist.read_text("direct_url.json") or "{}")
     if "archive_info" not in origin:
         sys.exit(f"This pandai was installed from {origin.get('url', 'somewhere else')}, not with the website's command. "
@@ -40,7 +40,8 @@ def update():
     for step in steps:
         if code := subprocess.run(step).returncode:
             sys.exit(code)
-    print("pandai is up to date.")
+    now = metadata.version("pandai")  # read again: the new files are in place
+    print(f"pandai is up to date: version {now}" + (f" (before: {before})." if now != before else "."))
     if not whole:
         print("Your other packages were left alone: they aren't all in the judge's versions. To get those:\n"
               + subprocess.list2cmdline(_commands(dist, origin["url"], "[contest]")[-1]))

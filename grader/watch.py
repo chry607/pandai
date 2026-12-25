@@ -27,6 +27,23 @@ def memory_limit_mb() -> int:
     return min(image.MEMORY_MB, here)
 
 
+def cores() -> int:
+    """The processor cores this process may use."""
+    return len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+
+
+def time_limit(seconds: float) -> int:
+    """The problem's time limit on this computer. With fewer cores than the judge has, it is longer in the
+    same measure: a free Colab notebook has two, and its user should get as far as somebody with a fast laptop."""
+    return round(seconds * max(1, image.CPUS / cores()))
+
+
+def time_text(seconds: float) -> str:
+    return "" if time_limit(seconds) == seconds else (
+        f"This computer has {cores()} processor core{'s' * (cores() > 1)} and the judge {image.CPUS}, so the time limit here is "
+        f"{time_limit(seconds)}s instead of {seconds:g}s. In a contest the judge runs your file, and {seconds:g}s counts.")
+
+
 def memory_text() -> str:
     limit = memory_limit_mb()
     return f"it used more than {limit / 1024:.0f} GB of memory, " + (

@@ -102,8 +102,14 @@ def test(a):
     """The kit's own check.py: the judge's harness on the public dev split, without any network. It keeps
     the time limit itself; the memory limit is kept here."""
     from grader import watch
-    kit, entry, _ = find_kit(a.target)
-    done, stopped = watch.run([sys.executable, str(kit / "check.py"), str(entry)], memory=True)
+    kit, entry, manifest = find_kit(a.target)
+    if note := watch.time_text(manifest["time_limit_s"]):
+        print(note, flush=True)
+    # check.py reads the limit from the kit's manifest; here it is the one for this computer.
+    run = ("import runpy, sys; kit = runpy.run_path(sys.argv[1]); kit['MANIFEST']['time_limit_s'] = int(sys.argv[3]); "
+           "del sys.argv[3], sys.argv[0]; sys.exit(kit['main']())")
+    done, stopped = watch.run([sys.executable, "-c", run, str(kit / "check.py"), str(entry),
+                               str(watch.time_limit(manifest["time_limit_s"]))], memory=True)
     if stopped:
         sys.exit(f"verdict: MLE\nstopped: {watch.memory_text()}")
     sys.exit(done.returncode)
@@ -192,13 +198,16 @@ def practise(cfg: dict, kit: Path, entry: Path, manifest: dict, listed: dict, wa
     solution starts. Its outputs go along with the file, and the judge scores them: it has the labels.
     In an interactive problem the hidden data is the answer, so nobody gets it: that one runs on the
     public dev split and is scored here.
-    The judge's time and memory limits hold here too: a run that passes one is stopped."""
+    The judge's time and memory limits hold here too: a run that passes one is stopped. A computer with fewer
+    cores than the judge gets more time (watch.time_limit)."""
     from grader import local, verdicts, watch
     from grader.sandbox import outputs_io
 
     task, interactive = manifest["task"], listed.get("interactive", False)
     grader, public = kit / ".icaic" / "grader.py", kit / "data" / "public"
-    limit = manifest["time_limit_s"]
+    limit = watch.time_limit(manifest["time_limit_s"])
+    if note := watch.time_text(manifest["time_limit_s"]):
+        print(note)
     code = entry.read_bytes()  # what runs now is what is sent, also if the file changes meanwhile
     with private_folder() as tmp:
         if interactive:
@@ -220,7 +229,7 @@ def practise(cfg: dict, kit: Path, entry: Path, manifest: dict, listed: dict, wa
             verdict, result["error"] = dev["verdict"], dev["error"]
         if verdict != "OK":
             why = (f"stopped: {watch.memory_text()}" if run.oom else
-                   f"stopped: it ran longer than this problem's {limit}s" if verdict == "TLE" else
+                   f"stopped: it ran longer than {limit}s" if verdict == "TLE" else
                    f"error: {result.get('error') or 'the process died (out of memory?)'}")
             print(f"verdict: {verdict}\n{why}")
             if result.get("traceback"):
@@ -256,9 +265,15 @@ def submit(a):
         print("No contest with this problem is running, so this is practice.")
         return practise(cfg, kit, entry, manifest, listed, wait=not a.no_wait)
     data = entry.read_bytes()
-    slot = api(cfg, "POST", "/submissions", {
-        "task_id": manifest["task"], "contest_id": a.contest, "filename": entry.name,
-        "size_bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+    try:
+        slot = api(cfg, "POST", "/submissions", {
+            "task_id": manifest["task"], "contest_id": a.contest, "filename": entry.name,
+            "size_bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+    except ApiError as e:
+        if "virtual mock is on" not in str(e):  # only problem setters get here in one
+            raise
+        print("Your virtual mock is on, so your solution runs on this computer, as everybody's does.")
+        return practise(cfg, kit, entry, manifest, listed, wait=not a.no_wait)
     upload(slot, entry)
     api(cfg, "POST", f"/submissions/{slot['id']}/submit")
     left = "" if slot["left"] is None else f" {slot['left']} left for this problem."

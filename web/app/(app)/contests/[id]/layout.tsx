@@ -6,6 +6,7 @@ import { startReplay } from "@/app/(app)/actions";
 import { ActionButton } from "@/components/action-button";
 import { Clock, Sky } from "@/components/clock";
 import { EntryNote } from "@/components/entry";
+import { Live } from "@/components/live";
 import { Bones, Head, Page } from "@/components/page";
 import { PhaseWord, schedule, shape } from "@/components/phase";
 import { Refresh } from "@/components/refresh";
@@ -80,6 +81,7 @@ async function Top({ params }: { params: Props["params"] }) {
 
   return (
     <div className="contest-head">
+      <Live rows={shown} always={at === "running" || on !== undefined} />
       <div className="contest-top">
         <Head title={c.title} back={{ href: "/contests", label: "Contests" }}>
           <span className="row" style={{ gap: "4px 16px" }}>
@@ -192,6 +194,14 @@ async function Top({ params }: { params: Props["params"] }) {
           label={c.title}
           items={[
             { href: `/contests/${c.id}`, label: "Problems" },
+            ...(started
+              ? [
+                  {
+                    href: `/contests/${c.id}/submissions`,
+                    label: "Submissions",
+                  },
+                ]
+              : []),
             { href: `/contests/${c.id}/leaderboard`, label: "Leaderboard" },
             { href: `/contests/${c.id}/questions`, label: "Questions", count },
           ]}
@@ -221,10 +231,10 @@ function ReplayNote({
     <div className="note note-action">
       <p>
         {on
-          ? "Submit before the clock stops: each problem has the contest’s submission limit. The leaderboard ranks you among the final standings, and only you see that."
+          ? "Submit before the clock stops: each problem has the contest’s submission limit. Each problem’s leaderboard shows where your score ranks among the final ones, and only you see that."
           : again
-            ? `Your virtual mock ended ${fmtStamp(again.ends_at)}. The leaderboard shows where it would have ranked.`
-            : `Take this contest as a virtual mock: ${length} on your own clock, with its submission limits, ranked among the final standings. Only you see that.`}
+            ? `Your virtual mock ended ${fmtStamp(again.ends_at)}. Each problem’s leaderboard shows where it would have ranked.`
+            : `Take this contest as a virtual mock: ${length} on your own clock, with its submission limits, ranked on each problem among the final scores. Only you see that.`}
         {unranked.length > 0 &&
           ` ${unranked.join(", ")} can’t be ranked, because it is scored on public data.`}
       </p>

@@ -6,7 +6,7 @@
     POST /tasks/{id}/hidden-inputs-link    practice, step 1: a 15-minute link to the hidden inputs
     POST /tasks/{id}/predictions           practice, step 2: an upload slot for the solution and its
                                            outputs (then POST /submissions/{sid}/submit scores them)
-    GET  /tasks/{id}/leaderboard           best validation score per person
+    GET  /tasks/{id}/leaderboard           best score per person, on the hidden test data once it may be shown
     POST /admin/tasks/{id}/open            show a problem to students and make its kit public
 
 Practice never runs student code here or on Modal. `pandai submit` downloads the hidden inputs, deletes
@@ -36,6 +36,7 @@ from submissions import (
     is_setter,
     practice_splits,
     running_contest,
+    test_shown,
     virtual_mock,
 )
 
@@ -183,8 +184,9 @@ def leaderboard(task_id: str, user=Depends(current_user), conn=Depends(get_conn)
     if t is None:
         raise HTTPException(404, f"no published problem {task_id!r}")
     higher = t["spec"]["direction"] == "higher"
+    split = "test" if test_shown(conn, task_id, t["spec"], None) else "validation"
     rows = conn.execute(f"""
-        with s as (select user_id, received_at, (splits->'validation'->>'raw')::float8 as raw from submissions
+        with s as (select user_id, received_at, (splits->'{split}'->>'raw')::float8 as raw from submissions
                    where task_version_id = %s and contest_id is null and status = 'done' and counted),
              best as (select distinct on (user_id) user_id, raw, received_at,
                              count(*) over (partition by user_id)::int as tries
@@ -194,8 +196,8 @@ def leaderboard(task_id: str, user=Depends(current_user), conn=Depends(get_conn)
         from best b join users u on u.id = b.user_id where b.raw is not null
         order by rank, b.received_at""", (t["tv"],)).fetchall()
     top = rows[0]["raw"] if rows else None
-    mn, sc = t["min_by_split"]["validation"], t["sc_by_split"]["validation"]
-    return {"rows": [{**r, "me": r["user_id"] == user["id"],
+    mn, sc = t["min_by_split"][split], t["sc_by_split"][split]
+    return {"split": split, "rows": [{**r, "me": r["user_id"] == user["id"],
                       "points": scoring.points(r["raw"], mn, sc, top, t["spec"]["direction"])} for r in rows]}
 
 

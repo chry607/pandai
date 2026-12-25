@@ -10,6 +10,7 @@ import {
 } from "@/lib/play";
 import type { User } from "@/lib/user";
 import { Clock, Sky } from "./clock";
+import { Live } from "./live";
 import { shape } from "./phase";
 import { marks } from "./submissions";
 import { Track } from "./track";
@@ -78,6 +79,7 @@ export async function RunningContest({
     : c;
   return (
     <section className="home-now" aria-label={c.title}>
+      <Live rows={mine} always />
       <div className="contest-top">
         <div>
           <h2 className="title">{c.title}</h2>

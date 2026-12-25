@@ -208,26 +208,13 @@ def rate(conn):
 
 
 def _tell_results(conn, c: dict):
-    rows = standings(conn, c, _tasks(conn, c["id"]))
-    names = _names(conn, c["id"], c["kind"], [r.who for r in rows])
-    rated = {r["user_id"]: r for r in conn.execute("select * from ratings where contest_id = %s", (c["id"],))}
-    of = sum(r.official for r in rows)
-    for r in rows:
-        place = f"{r.rank}{'th' if r.rank % 100 in (11, 12, 13) else {1: 'st', 2: 'nd', 3: 'rd'}.get(r.rank % 10, 'th')}"
-        if c["kind"] == "team":
-            people = [m["user_id"] for m in conn.execute(
-                "select user_id from contest_team_members where team_id = %s", (r.who,))]
-            subject = names[r.who]["name"]
-        else:
-            people, subject = [r.who], "you"
-        if not r.official:
-            text = f"{c['title']} is final. Out of competition, {subject} would have come {place}."
-        else:
-            text = f"{c['title']} is final: {subject} came {place} of {of}."
-            if x := rated.get(r.who):
-                text += f" Your rating is {x['after']} ({x['after'] - x['before']:+d})."
-        conn.execute("select notify_people(%s, 'contest', %s, %s, %s)",
-                     (people, f"contest:{c['id']}", text, f"/contests/{c['id']}/leaderboard"))
+    """Everybody with a result hears that it is out, but not what it is."""
+    who = [r.who for r in standings(conn, c, _tasks(conn, c["id"]))]
+    if c["kind"] == "team":
+        who = [m["user_id"] for m in conn.execute(
+            "select user_id from contest_team_members where team_id = any(%s)", (who,))]
+    conn.execute("select notify_people(%s, 'contest', %s, %s, %s)",
+                 (who, f"contest:{c['id']}", f"The results of {c['title']} are out.", f"/contests/{c['id']}/leaderboard"))
 
 
 @router.get("/contests/{contest_id}/leaderboard")
@@ -253,6 +240,9 @@ def leaderboard(contest_id: int, as_student: bool = Query(default=False),
     names = _names(conn, contest_id, c["kind"], {r.who for r in rows} | set(out)) | {REPLAY: {"name": "Your virtual mock"}}
     me = team_of(conn, contest_id, user["id"]) if c["kind"] == "team" else user["id"]
 
+    # Ranked, but without the score: the test score of a problem that never shows it.
+    hidden = {t["task_id"] for t in tasks if final and not is_setter(user) and t["spec"].get("test_visibility") == "hidden"}
+
     def person(i):
         n = names.get(i) or {}
         return {"id": i, "name": n.get("name"), "members": n.get("members"), "me": i in (me, REPLAY)}
@@ -262,7 +252,8 @@ def leaderboard(contest_id: int, as_student: bool = Query(default=False),
         "tasks": [{"task_id": t["task_id"], "title": t["title"], "version": t["version"]} for t in tasks],
         "rows": [person(r.who) | {
             "official": r.official, "rank": r.rank, "total": r.total, "minutes": r.minutes,
-            "cells": {k: {"points": v.points, "minutes": v.minutes, "tries": v.tries} for k, v in r.cells.items()}}
+            "cells": {k: {"raw": None if k in hidden else v.raw, "rank": v.rank, "points": v.points,
+                          "minutes": v.minutes, "tries": v.tries} for k, v in r.cells.items()}}
             for r in rows],
         "disqualified": [person(i) | ({"reason": reason} if is_setter(user) or i == me else {})
                          for i, reason in out.items()],

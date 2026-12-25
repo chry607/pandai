@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ViewTransition } from "react";
 import { Finals } from "@/components/finals";
+import { Colab } from "@/components/colab";
 import { Command } from "@/components/motion";
 import { PackageDocs } from "@/components/package-docs";
 import { Facts, Section } from "@/components/page";
@@ -85,8 +86,28 @@ async function Arena({ params, searchParams }: Props) {
       <ViewTransition key={p.id} enter="swap" exit="swap" default="none">
         <div>
           <ProblemBody p={p} title={`${p.letter}. ${p.title}`}>
+            {!mock && at !== "upcoming" && (
+              <Section title="From your terminal" panel>
+                <ol className="stack steps" style={{ gap: 12 }}>
+                  <li>
+                    <p>Get the problem’s folder.</p>
+                    <Command>{`pandai get ${p.id}`}</Command>
+                  </li>
+                  {canSubmit && (
+                    <li>
+                      <p>
+                        Write your solution in <code>{p.spec.entry}</code>, then
+                        send it from inside that folder.
+                      </p>
+                      <Command>pandai submit</Command>
+                    </li>
+                  )}
+                </ol>
+                <Colab id={p.id} gpu={p.spec.gpu} />
+              </Section>
+            )}
             {canSubmit && (
-              <Section title={`Submit to ${p.letter}`} panel>
+              <Section title={`Or submit ${p.letter} here`} panel>
                 <SubmitForm
                   taskId={p.id}
                   contestId={c.id}
@@ -109,10 +130,11 @@ async function Arena({ params, searchParams }: Props) {
                 <div className="stack" style={{ gap: 12 }}>
                   <Command>{`pandai get ${p.id}`}</Command>
                   <Command>pandai submit</Command>
+                  <Colab id={p.id} gpu={p.spec.gpu} />
                   <p className="muted small">
-                    Your code runs on your computer, as in practice. The first{" "}
-                    {p.cap} submissions count here; more are practice only. Your
-                    best two on validation are your finals.
+                    Your code runs on your computer, never on the judge. The
+                    first {p.cap} submissions count here; more are practice
+                    only. Your best two on validation are your finals.
                   </p>
                 </div>
               </Section>
@@ -128,6 +150,25 @@ async function Arena({ params, searchParams }: Props) {
                 who.team && !mock
                   ? `${who.team}’s submissions`
                   : "My submissions"
+              }
+              meta={
+                at !== "upcoming" && (
+                  <>
+                    <Link
+                      href={`/contests/${c.id}/submissions?p=${p.id}`}
+                      className="link"
+                    >
+                      All
+                    </Link>
+                    {" or "}
+                    <Link
+                      href={`/contests/${c.id}/leaderboard?p=${p.id}`}
+                      className="link"
+                    >
+                      the leaderboard of {p.letter}
+                    </Link>
+                  </>
+                )
               }
             >
               {canSubmit ? (
@@ -149,14 +190,8 @@ async function Arena({ params, searchParams }: Props) {
                 <SubmissionList rows={mine} empty="None for this problem." />
               )}
             </Section>
-            <p className="row">
-              <a
-                href={`/problems/${p.id}/kit?contest=${c.id}`}
-                className="button"
-              >
-                Download the kit
-              </a>
-              {at === "final" && p.state === "open" && (
+            {at === "final" && p.state === "open" && (
+              <p>
                 <Link
                   href={`/problems/${p.id}`}
                   className="button"
@@ -164,8 +199,8 @@ async function Arena({ params, searchParams }: Props) {
                 >
                   Practise it
                 </Link>
-              )}
-            </p>
+              </p>
+            )}
           </ProblemBody>
         </div>
       </ViewTransition>

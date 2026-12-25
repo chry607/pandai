@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { Live } from "@/components/live";
+import { Colab } from "@/components/colab";
 import { Command } from "@/components/motion";
 import { Bones, Head, Page, Section, Waiting } from "@/components/page";
 import { ProblemBody } from "@/components/problem";
@@ -63,12 +65,6 @@ async function ProblemView({ params }: Props) {
               </Link>
             )}
             <SaveButton id={p.id} saved={p.saved} />
-            {/* Until then the kit is private on Hugging Face, for setters too. */}
-            {p.state === "open" && (
-              <a href={`/problems/${p.id}/kit`} className="button">
-                Download the kit
-              </a>
-            )}
           </>
         }
       >
@@ -150,13 +146,11 @@ async function ProblemView({ params }: Props) {
           title="My runs"
           meta={p.spec.interactive && "On the public data"}
         >
+          <Live rows={mine} />
           <SubmissionList rows={mine} empty="No runs yet." />
         </Section>
         {!p.spec.interactive && (
-          <Section
-            title="Best practice scores"
-            meta="On validation, for this version"
-          >
+          <Section title="Best practice scores" meta="For this version">
             <Suspense fallback={<Bones />}>
               <Standings me={me} id={p.id} />
             </Suspense>
@@ -217,6 +211,7 @@ function PracticePanel({ p }: { p: Practice }) {
             <Command>pandai submit</Command>
           </li>
         </ol>
+        <Colab id={p.id} gpu={p.spec.gpu} />
         <p className="muted small">
           {p.spec.interactive
             ? "In this problem the hidden data would give the answer away, so your computer scores it on the public data. Your file and that score are sent."
@@ -237,11 +232,11 @@ type Row = {
 };
 
 async function Standings({ me, id }: { me: User; id: string }) {
-  const r = await callApi<{ rows: Row[] }>(
+  const r = await callApi<{ split: "validation" | "test"; rows: Row[] }>(
     `/tasks/${encodeURIComponent(id)}/leaderboard`,
   );
   if (!r.ok) return <p className="error-text">{r.error}</p>;
-  const { rows } = r.data;
+  const { rows, split } = r.data;
   if (rows.length === 0)
     return <p className="muted small">Nobody has a score yet.</p>;
   const people = await peopleById(
@@ -249,34 +244,41 @@ async function Standings({ me, id }: { me: User; id: string }) {
     rows.map((x) => x.user_id),
   );
   return (
-    <table className="table num">
-      <thead>
-        <tr>
-          <th scope="col" className="num">
-            #
-          </th>
-          <th scope="col">Who</th>
-          <th scope="col" className="num">
-            Score
-          </th>
-          <th scope="col" className="num">
-            Points
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((x) => {
-          const who = people.get(x.user_id);
-          return (
-            <tr key={x.user_id} data-me={x.me || undefined}>
-              <td className="num">{x.rank}</td>
-              <td>{who ? <Who p={who} /> : x.name}</td>
-              <td className="num muted">{fmtScore(x.raw)}</td>
-              <td className="num">{x.points.toFixed(1)}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <>
+      <p className="muted small" style={{ marginBottom: 10 }}>
+        {split === "test"
+          ? "Scored on the hidden test data."
+          : "Scored on validation data."}
+      </p>
+      <table className="table num">
+        <thead>
+          <tr>
+            <th scope="col" className="num">
+              #
+            </th>
+            <th scope="col">Who</th>
+            <th scope="col" className="num">
+              Score
+            </th>
+            <th scope="col" className="num">
+              Points
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((x) => {
+            const who = people.get(x.user_id);
+            return (
+              <tr key={x.user_id} data-me={x.me || undefined}>
+                <td className="num">{x.rank}</td>
+                <td>{who ? <Who p={who} /> : x.name}</td>
+                <td className="num muted">{fmtScore(x.raw)}</td>
+                <td className="num">{x.points.toFixed(1)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </>
   );
 }

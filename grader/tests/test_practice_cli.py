@@ -31,7 +31,7 @@ class Platform(http.server.ThreadingHTTPServer):
     def __init__(self, tmp: Path):
         super().__init__(("127.0.0.1", 0), Handler)
         self.version, self.not_ready, self.log, self.uploads = "0" * 16, 0, [], {}
-        self.role, self.in_contest, self.interactive = "student", False, False
+        self.role, self.in_contest, self.interactive, self.virtual = "student", False, False, False
         self.base = f"http://127.0.0.1:{self.server_address[1]}"
         kit.zip_kit(kit.build_kit(TASK, tmp / "kit" / "tabular-demo", self.version), tmp / "kit.zip")
         self.kit = (tmp / "kit.zip").read_bytes()
@@ -65,7 +65,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/inputs.zip":
             return self.answer(s.inputs)
         if self.path == "/me":
-            return self.answer({"role": s.role})
+            return self.answer({"role": s.role, "name": "Ana", "email": "ana@example.com"})
         if self.path == "/tasks":                      # a student doesn't see a problem that is in a contest
             shown = s.role != "student" or not s.in_contest
             return self.answer({"tasks": [{"id": "tabular-demo", "version": s.version, "interactive": s.interactive}] * shown})
@@ -95,6 +95,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 s.not_ready -= 1
                 return self.answer({"detail": "this is still being prepared"}, 503)
             return self.answer({"version": s.version, "splits": SPLITS, "url": s.base + "/inputs.zip"})
+        if self.path == "/submissions" and s.virtual:
+            return self.answer({"detail": "your virtual mock is on: `pandai submit` runs your solution on your own computer"}, 409)
         if self.path.endswith("/predictions") or self.path == "/submissions":
             return self.answer({"id": "sub", "left": 29, "upload_url": s.base + "/put", "headers": {"Content-Type": "application/zip"}})
         self.answer({"id": "sub", "status": "running"})
@@ -283,6 +285,51 @@ def test_the_judge_gets_the_file_as_it_is(platform, tmp_path, folder, role, in_c
     path, sent = platform.log[0]
     assert path == "/submissions" and sent["task_id"] == "tabular-demo" and sent["contest_id"] is None
     assert platform.uploads["sub"] == GOOD.encode()
+
+
+def test_in_a_virtual_mock_a_setters_code_runs_here_too(platform, tmp_path, folder):
+    platform.role, platform.virtual = "coach", True
+    r = pandai(platform, tmp_path, "submit", cwd=folder)
+    assert r.returncode == 0 and "Your virtual mock is on" in r.stdout and "validation     OK" in r.stdout, r.stdout + r.stderr
+    assert [p for p, _ in platform.log][:3] == ["/submissions", "/tasks/tabular-demo/hidden-inputs-link", "/tasks/tabular-demo/predictions"]
+
+
+@pytest.mark.parametrize("cores, limit", [(1, 120), (2, 60), (4, 30), (16, 30)])
+def test_a_computer_with_fewer_cores_than_the_judge_gets_more_time(platform, tmp_path, folder, cores, limit):
+    manifest = folder / ".icaic" / "manifest.json"
+    manifest.write_text(json.dumps(json.loads(manifest.read_text()) | {"time_limit_s": 30}))
+    code = f"from grader import watch; watch.cores = lambda: {cores}; from icaic_cli.main import main; main()"
+    for command in ("test", "submit"):
+        r = subprocess.run([sys.executable, "-c", code, command], cwd=folder, capture_output=True, text=True,
+                           env=env(platform, tmp_path), timeout=60)
+        assert r.returncode == 0 and f"s of {limit}s" in r.stdout, r.stdout + r.stderr
+        assert (f"the time limit here is {limit}s instead of 30s" in r.stdout) == (limit > 30)
+
+
+NOTEBOOK = """
+import sys, types
+cells, magics, ran = [], {}, []
+shell = types.SimpleNamespace(register_magic_function=lambda f, kind, name: magics.update({name: f}), set_next_input=cells.append,
+                              run_cell=ran.append)
+sys.modules["IPython"] = types.SimpleNamespace(get_ipython=lambda: shell)
+sys.modules["IPython.display"] = types.SimpleNamespace(display=lambda x: print("SHOWN", x[:20]), Markdown=str, Image=None)
+import pandai
+pandai.start("tabular-demo")
+pandai.start("tabular-demo")                 # the first cell is often run twice
+assert cells[0] == cells[1] and cells[0].startswith("%%solution\\n") and "def predict(" in cells[0], cells
+magics["solution"]("", GOOD)
+assert ran == [GOOD]
+assert list(pandai.data()["splits"]) == ["dev"] and "target" in pandai.data()["train"]
+"""
+
+
+def test_the_notebook_helper(platform, tmp_path):
+    r = subprocess.run([sys.executable, "-c", f"GOOD = {GOOD!r}\n" + NOTEBOOK], cwd=tmp_path, capture_output=True, text=True,
+                       env=env(platform, tmp_path), timeout=60)
+    assert r.returncode == 0 and "SHOWN # Tabular demo" in r.stdout and "icaic_test" not in r.stdout, r.stdout + r.stderr
+    assert (tmp_path / "tabular-demo" / "solution.py").read_text() == GOOD
+    r = pandai(platform, tmp_path, "submit", cwd=tmp_path / "tabular-demo")
+    assert r.returncode == 0 and "validation     OK" in r.stdout, r.stdout + r.stderr
 
 
 def test_outside_a_problem_folder(platform, tmp_path):

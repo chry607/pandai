@@ -198,6 +198,13 @@ def test_final_standings_use_the_picks_and_fill_the_rest(mock):
     assert (final["mode"], final["split"]) == ("final", "test")
     assert standing(final) == {"ana": (1, 95.2381), "ben": (2, 79.3651)}
     assert final["rows"][0]["me"] and not final["rows"][1]["me"]
+    assert final["rows"][0]["cells"]["tab"]["raw"] == 0.90 and final["rows"][1]["cells"]["tab"]["rank"] == 2
+    # A problem that never shows its test scores keeps them to itself: the order only.
+    world.sql("update task_versions set spec = spec || '{\"test_visibility\": \"hidden\"}'")
+    assert [r["cells"]["tab"]["raw"] for r in board(ana, cid)["rows"]] == [None, None]
+    assert [r["cells"]["tab"]["rank"] for r in board(ana, cid)["rows"]] == [1, 2]
+    assert board(coach, cid)["rows"][0]["cells"]["tab"]["raw"] == 0.90
+    world.sql("update task_versions set spec = spec - 'test_visibility'")
     # Finalizing opened the problem and its test scores (after_date).
     assert world.sql("select open_at is not null as o from tasks")[0]["o"]
     assert ana.get(f"/submissions/{low}").json()["splits"]["test"]["raw"] == 0.90
@@ -264,6 +271,25 @@ def test_a_virtual_mock_has_the_limits_of_the_mock(mock):
     assert dan.get("/tasks/tab/leaderboard").json()["rows"][0]["raw"] == 0.95
     world.sql("update replays set started_at = started_at - interval '9 hours'")  # over: no limit any more
     assert send(b"d", 0.50)["note"] is None
+
+
+def test_no_code_runs_on_the_judge_in_a_virtual_mock(mock):
+    world, cid, ana, *_ = mock
+    graded(world, ana, cid, b"1", 10, validation=0.80, test=0.80)
+    world.end(cid)
+    board(ana, cid)
+    dan, setter = world.user("dan"), world.user("setter", role="coach")
+    for who in (dan, setter):
+        world.sql("insert into replays (contest_id, user_id) values (%s, %s)", cid, who.id)
+    runs = len(world.modal.named("grade"))
+    for who, code in ((dan, b"d"), (setter, b"s")):
+        assert who.create("tab", content=code).status_code == 409                # nobody can send code to it
+        world.finish(who.practise("tab", content=code).json()["id"], validation=0.7, test=0.7)
+    assert "virtual mock is on" in setter.create("tab").json()["detail"]
+    assert len(world.modal.named("grade")) == runs                               # only their outputs are scored there
+    assert len(world.modal.named("score_predictions")) == 2
+    world.sql("update replays set started_at = started_at - interval '9 hours'")  # over: a setter may test again
+    assert setter.create("tab").status_code == 200
 
 
 def test_no_answer_reveals_the_reference_score(mock):
@@ -440,9 +466,7 @@ def test_everyone_hears_their_result_once(mock):
     board(ana, cid)
     told = lambda: {r["user_id"]: r["text"] for r in world.sql("select user_id, text from notifications")}  # noqa: E731
     mine = told()
-    assert mine[ana.id].startswith("Mock is final: you came 1st of 2. Your rating is 15")
-    assert mine[coach.id] == "Mock is final. Out of competition, you would have come 1st."
-    assert ben.id not in mine                                           # muted
+    assert mine == dict.fromkeys((ana.id, coach.id), "The results of Mock are out.")   # ben muted it
     world.sql("update notifications set read_at = now()")
     coach.post(f"/admin/submissions/{sid}/rejudge")
     world.finish(sid, validation=0.8, test=0.8)
@@ -492,7 +516,7 @@ def test_a_team_is_one_participant(teams):
     assert standing(board(a, cid)) == {"Red": (1, 63.4921)}
     assert world.sql("select * from ratings") == []                     # teams have none
     told = {r["user_id"]: r["text"] for r in world.sql("select user_id, text from notifications")}
-    assert told == dict.fromkeys((b.id, c.id), "Mock is final: Red came 1st of 1.")
+    assert told == dict.fromkeys((b.id, c.id), "The results of Mock are out.")
 
 
 def test_a_user_id_equal_to_a_team_id_gives_no_access(teams):

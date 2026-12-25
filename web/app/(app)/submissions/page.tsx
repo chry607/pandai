@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Live } from "@/components/live";
 import { Head, Page, Waiting } from "@/components/page";
 import { SubmissionsTable } from "@/components/submissions";
 import { Tabs } from "@/components/tabs";
@@ -44,6 +45,7 @@ async function List({ searchParams }: PageProps<"/submissions">) {
   const where = practice ? "practice" : sp.in === "contests" ? "contests" : "";
   return (
     <div className="stack" style={{ gap: 22 }}>
+      <Live rows={shown} />
       <Tabs
         label="Which submissions"
         current={href(where)}

@@ -54,6 +54,8 @@ class Cell:
     minutes: float | None = None   # from the contest start to the scoring submission
     submission_id: str | None = None
     tries: int = 0
+    at: datetime | None = None     # when the scoring submission came in
+    rank: int | None = None        # on this problem alone; None if nothing scored
 
 
 @dataclass
@@ -69,18 +71,28 @@ class Row:
 def score_task(subs: list[Sub], split: str, mn: float, sc: float, direction: str,
                start: datetime, guests=frozenset()) -> dict[int, Cell]:
     """Each participant's best points on one problem over the given submissions. The guests are out of
-    competition: each is scored as if no other guest were there, and never changes anyone's points."""
+    competition: each is scored as if no other guest were there, and never changes anyone's points or rank."""
     official = [s for s in subs if s.who not in guests]
     rules = (split, mn, sc, direction, start)
     cells = _cells(official, *rules)
     for g in {s.who for s in subs} & set(guests):
         cells[g] = _cells(official + [s for s in subs if s.who == g], *rules)[g]
+    _rank_cells(cells, direction, guests)
     return cells
 
 
+def _rank_cells(cells: dict[int, Cell], direction: str, guests):
+    """The problem's own leaderboard: the best raw score first, then the earlier submission."""
+    sign = -1 if direction == "higher" else 1
+    keys = {who: (sign * c.raw, c.at) for who, c in cells.items() if c.raw is not None}
+    official = sorted(k for who, k in keys.items() if who not in guests)
+    for who, key in keys.items():
+        cells[who].rank = 1 + bisect_left(official, key)
+
+
 def _cells(subs: list[Sub], split: str, mn: float, sc: float, direction: str, start: datetime) -> dict[int, Cell]:
-    """The time counts only if that submission beats the baseline; between equal points the earlier
-    submission wins."""
+    """The best raw score counts, and between equal ones the earlier submission. Its time counts only
+    if it beats the baseline."""
     best = None
     for s in subs:
         r = getattr(s, split)
@@ -91,9 +103,9 @@ def _cells(subs: list[Sub], split: str, mn: float, sc: float, direction: str, st
         cell = cells.setdefault(s.who, Cell())
         cell.tries += 1
         raw = getattr(s, split)
-        p = points(raw, mn, sc, best, direction)
-        if raw is not None and (cell.raw is None or p > cell.points):
-            cell.points, cell.raw, cell.submission_id = p, raw, s.id
+        if raw is not None and (cell.raw is None or better(raw, cell.raw, direction)):
+            p = points(raw, mn, sc, best, direction)
+            cell.points, cell.raw, cell.submission_id, cell.at = p, raw, s.id, s.received_at
             cell.minutes = (s.received_at - start).total_seconds() / 60 if p > 0 else None
     return cells
 

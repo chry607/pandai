@@ -47,7 +47,7 @@ async function List() {
     );
   return (
     <>
-      <ReadAll />
+      <ReadAll fresh={all.some((n) => !n.read_at)} />
       <ul className="thread notes">
         {all.map((n) => (
           <li key={n.id} data-new={n.read_at ? undefined : ""}>

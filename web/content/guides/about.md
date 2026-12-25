@@ -10,7 +10,7 @@ There are good places to learn machine learning, but ICAIC is its own kind of co
 
 - **Practise like the contest.** The same kinds of problems, verdicts and scoring, with the packages ICAIC allows, in fixed versions.
 - **Know what to study.** Notes on every topic of the [ICAIC syllabus](/syllabus), with code that runs in a contest.
-- **See where you stand.** [Mock contests](/contests), a live leaderboard and [ratings](/ranking).
+- **See where you stand.** [Mock contests](/contests), live leaderboards and [ratings](/ranking).
 - **Learn from each other.** Ask, answer and share ideas in the [forum](/forum).
 
 ## What you find here

@@ -10,6 +10,7 @@ import re
 import shutil
 import sys
 import textwrap
+import types
 import unicodedata
 from pathlib import Path
 
@@ -87,45 +88,64 @@ def metric(y, p):
     {code}
 '''
 
-STARTER = '''def train(train):
-    """train: a pandas DataFrame with every column, also the answer ({answer!r}). Return any model object."""
+STARTER = '''import random
+from typing import Any
+
+import pandas as pd
+
+
+def train(train: pd.DataFrame) -> Any:
+    """Called once, with the training table: one row per example, {rows} rows.
+
+{columns}
+
+    Return any model object; predict() gets it as `model`.
+    """
     return None
 
 
-def predict(model, X):
-    """X: the same table without the answer. Return one answer per row, in order."""
-    # This runs, but it ignores the data: 0 points on the hidden tests. Replace it.
-    return [{lazy!r} for _ in range(len(X))]
+def predict(model: Any, X: pd.DataFrame) -> list[{type}]:
+    """Called once per test. X is the same table without the answer; how many rows it has differs from test to test.
+
+    Return one answer per row, in order: a list or a NumPy array of {type}.
+    """
+    # This runs, but it only guesses: 0 points on the hidden tests. Replace it.
+    guess = random.Random(0)
+    return [guess.{guess} for _ in range(len(X))]
 '''
 
 BASELINE = '''"""Sets 0 points: the best answer that ignores the data."""
+from typing import Any
+
+import pandas as pd
 
 
-def train(train):
+def train(train: pd.DataFrame) -> Any:
     return None
 
 
-def predict(model, X):
-    return [{best!r} for _ in range(len(X))]
+def predict(model: Any, X: pd.DataFrame) -> list[{type}]:
+    return [{best} for i in range(len(X))]
 '''
 
 REFERENCE = '''"""Sets the top of the scale. This general model is a start: replace it with your own best solution."""
 import numpy as np
+import pandas as pd
 from sklearn.compose import make_column_selector, make_column_transformer
 from sklearn.ensemble import {model}
-from sklearn.pipeline import make_pipeline
+from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import OrdinalEncoder
 
 ANSWER = {answer!r}
 
 
-def train(train):
+def train(train: pd.DataFrame) -> Pipeline:
     words = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=np.nan)
     table = make_column_transformer((words, make_column_selector(dtype_exclude="number")), remainder="passthrough")
     return make_pipeline(table, {model}(random_state=0{options})).fit(train.drop(columns=ANSWER), train[ANSWER])
 
 
-def predict(model, X):
+def predict(model: Pipeline, X: pd.DataFrame) -> np.ndarray:
     return model.predict(X)
 '''
 
@@ -133,20 +153,29 @@ STATEMENT = '''# {title}
 
 {story}
 
-## What to return
+## Your job
+1. `train` gets {rows} rows with the right answer in the column `{answer}`. Find out how it depends on the other columns.
+2. `predict` gets new rows without `{answer}`.
+3. Return the answer for each row, in the same order.
+
+## An example
+Three rows of the training table. The last column is the answer:
+
+{example}
+
+In `predict` you get such rows without the last column. For these three, the right thing to return would be `{returned}`.
+
+## What your functions get
+The judge reads the files and calls your two functions with the data already loaded.
 ```python
-def train(train): ...       # the training table, with the answers; return any model object
-def predict(model, X): ...  # the same table without `{answer}`; return one answer per row, in order
+def train(train: pd.DataFrame) -> Any: ...                          # return any model object
+def predict(model: Any, X: pd.DataFrame) -> list[{type}]: ...       # one answer per row, in order
 ```
 
-**The answer** is `{answer}`: {what}.
-
-## Data
-Both functions get a pandas DataFrame.
-
-| Column | Holds |
-|---|---|
+| Column | Type | Holds |
+|---|---|---|
 {columns}
+| `{answer}` | `{answer_type}` | **the answer**, {what}; only in `train` |
 
 `data/public/train.csv` holds the rows to learn from, and `data/public/dev/` some more to test yourself on.
 The hidden tests hold rows you have never seen.
@@ -345,26 +374,86 @@ def _plain(v):
 
 
 def _lazy(y, code, direction):
-    """(best, worst): of the answers that are the same for every row."""
+    """The best answer that is the same for every row."""
     import numpy as np
 
     options = [_plain(v) for v in (np.unique(y) if is_category(y) else [y.median(), y.mean(), 0.0, *y.quantile([.1, .25, .75, .9])])]
     scope = {"np": np}
     exec("def metric(y, p):\n    " + code, scope)      # one of the lines above
     y = np.asarray(y)
-    ranked = sorted(options, key=lambda v: scope["metric"](y, np.full(len(y), v)), reverse=direction == "higher")
-    return ranked[0], ranked[-1]
+    return (max if direction == "higher" else min)(options, key=lambda v: scope["metric"](y, np.full(len(y), v)))
+
+
+def _module(path, source=None):
+    """A solution or the judge, run from its text: a file rewritten within a second could come from Python's cache."""
+    source = path.read_text(encoding="utf-8") if source is None else source
+    if path.suffix == ".ipynb":
+        source = "\n".join("".join(c["source"]) for c in json.loads(source)["cells"] if c["cell_type"] == "code")
+    module = types.ModuleType(path.stem)
+    module.__file__ = str(path)
+    exec(compile(source, str(path), "exec"), module.__dict__)
+    return module
+
+
+def _aim_starter(folder, ext):
+    """Some guesses are lucky: takes ones that earn nothing on any hidden part."""
+    from grader import taskpkg
+
+    starter, private = folder / "starter" / f"solution.{ext}", folder / "data" / "private"
+    grader = _module(folder / "grader.py")
+    inputs = grader.load_inputs({s: private / s / "inputs" for s in taskpkg.SPLITS}, folder / "data" / "public")
+    sign = 1 if taskpkg.load_spec(folder).direction == "higher" else -1
+
+    def scores(solution):
+        outputs = grader.run(solution, inputs)
+        return [sign * grader.score(outputs[s], private / s / "labels") for s in taskpkg.SPLITS]
+    zero = scores(_module(folder / f"baseline.{ext}"))
+    for seed in range(200):
+        source = re.sub(r"random\.Random\(\d+\)", f"random.Random({seed})", starter.read_text(encoding="utf-8"))
+        if all(mine <= base for mine, base in zip(scores(_module(starter, source)), zero, strict=True)):
+            return starter.write_text(source, encoding="utf-8")
+
+
+def _example(folder, answer):
+    """(three training rows as a Markdown table with the answer last, those three answers)"""
+    import pandas as pd
+
+    t = pd.read_csv(folder / "data" / "public" / "train.csv")
+    # Different answers say more than three times the same one.
+    rows = pd.concat([t.drop_duplicates(answer), t[t.duplicated(answer)]]).head(3)
+    rows = rows[[c for c in t.columns if c != answer] + [answer]]
+
+    def line(cells):
+        return "| " + " | ".join(" ".join(str(c).split()).replace("|", "\\|") for c in cells) + " |"
+    body = [line("" if pd.isna(v) else v for v in row) for row in rows.astype(object).itertuples(index=False)]
+    return "\n".join([line(rows.columns), "|" + "---|" * len(rows.columns), *body]), rows[answer].tolist()
+
+
+def _refresh_example(folder, answer):
+    """After a new split the rows shown in the statement could be in a hidden test, answer and all."""
+    path = folder / "statement.md"
+    table, answers = _example(folder, answer)
+
+    def section(m):
+        text = re.sub(r"(?:^\|.*\n)+", lambda _: table + "\n", m[0], count=1, flags=re.M)
+        return re.sub(r"(would be `)\[.*\](`)", lambda k: f"{k[1]}{answers}{k[2]}", text)
+    path.write_text(re.sub(r"^## An example\n.*?(?=^## |\Z)", section, path.read_text(encoding="utf-8"), flags=re.M | re.S), encoding="utf-8")
 
 
 def make(folder, title, story, t, answer, metric, ext):
     """Writes the whole folder from the answers to the questions."""
+    import pandas as pd
+
     category = is_category(t[answer])
     _, metric, direction, explanation, code = (CATEGORY if category else NUMBER)[metric]
     kinds = [_plain(v) for v in sorted(t[answer].unique())] if category else None
+    what = "one of " + ", ".join(f"`{k}`" for k in kinds) if kinds else "a number"
     folder.mkdir()
     (folder / "starter").mkdir()
     split(t, answer, folder)
-    best, worst = _lazy(t[answer], code, direction)
+    # Where the weakest kind decides, one answer for all rows is worth nothing at all, and taking turns is the least.
+    best = f"{kinds!r}[i % {len(kinds)}]" if metric == "worst kind" else repr(_lazy(t[answer], code, direction))
+    guess = f"choice({kinds!r})" if kinds else f"uniform({t[answer].min():.6g}, {t[answer].max():.6g})"
     entry = f"solution.{ext}"
 
     def column(name):
@@ -374,20 +463,28 @@ def make(folder, title, story, t, answer, metric, ext):
             text = f"{', '.join(map(str, values[:6]))}" + (", …" if len(values) > 6 else "")
         else:
             text = f"numbers from {c.min():g} to {c.max():g}"
-        return f"| `{name}` | {text}{'; some are missing' if c.isna().any() else ''} |".replace("\n", " ")
+        return f"{text}{'; some are missing' if c.isna().any() else ''}".replace("\n", " ")
+    public = pd.read_csv(folder / "data" / "public" / "train.csv")      # with the types students will see
+    dtypes = {c: str(public[c].dtype) for c in public.columns}
+    kind = type(kinds[0]).__name__ if kinds else "float"
+    example, returned = _example(folder, answer)
+    width = max(map(len, dtypes))
+    listed = "\n".join(f"    {c:<{width}}  {dtypes[c]:<8} {'the answer, ' + what if c == answer else column(c)}" for c in public.columns)
+    listed = listed.replace("\\", "\\\\").replace('"""', "'''").replace("`", "")
     model = "HistGradientBoostingClassifier" if category else "HistGradientBoostingRegressor"
     options = ', class_weight="balanced"' if metric in ("balanced accuracy", "worst kind") else ', loss="absolute_error"' if metric == "mean absolute error" else ""
     (folder / "grader.py").write_text(GRADER.format(answer=answer, kinds=kinds, metric=metric, direction=direction, code=code), encoding="utf-8")
-    _write(folder / "starter" / entry, STARTER.format(answer=answer, lazy=worst), title)
-    _write(folder / f"baseline.{ext}", BASELINE.format(best=best), "Baseline")
+    _write(folder / "starter" / entry, STARTER.format(guess=guess, rows=len(public), columns=listed, type=kind), title)
+    _write(folder / f"baseline.{ext}", BASELINE.format(best=best, type=kind), "Baseline")
     _write(folder / f"reference.{ext}", REFERENCE.format(answer=answer, model=model, options=options), "Reference")
-    what = "one of " + ", ".join(f"`{k}`" for k in kinds) if kinds else "a number"
     (folder / "statement.md").write_text(STATEMENT.format(
-        title=title, story=story, answer=answer, what=what, columns="\n".join(column(c) for c in t.columns if c != answer),
+        title=title, story=story, answer=answer, what=what, rows=len(public), type=kind, answer_type=dtypes[answer],
+        example=example, returned=returned, columns="\n".join(f"| `{c}` | `{dtypes[c]}` | {column(c)} |" for c in t.columns if c != answer),
         Metric=metric[0].upper() + metric[1:], direction=direction, explanation=explanation, minutes=15, entry=entry), encoding="utf-8")
     (folder / "task.yaml").write_text(SETTINGS.format(
         id=folder.name, title=json.dumps(title, ensure_ascii=False), metric=json.dumps(metric), direction=direction, entry=entry), encoding="utf-8")
     (folder / "READ ME FIRST.txt").write_text(README.format(title=title, id=folder.name, baseline=f"baseline.{ext}", reference=f"reference.{ext}"), encoding="utf-8")
+    _aim_starter(folder, ext)
 
 
 def _needs_packages():
@@ -407,6 +504,8 @@ def _check(folder):
         ok = coach.check(folder)
     if ok:
         print("Checked: the judge works, the reference beats the baseline on every hidden test, and the starter runs.")
+        if (note := told.getvalue().partition("\nNote: ")[2]):
+            print(f"Note: {note}")
     else:
         print(told.getvalue())
     return ok
@@ -482,6 +581,10 @@ def data(a):
     except Oops as e:
         sys.exit(str(e))
     split(t, answer, folder)
+    _refresh_example(folder, answer)
+    ext = "ipynb" if (folder / "starter" / "solution.ipynb").exists() else "py"
+    if "random.Random(" in (folder / "starter" / f"solution.{ext}").read_text(encoding="utf-8"):      # still the one made here
+        _aim_starter(folder, ext)
     print("The new table is in. Checking it ...\n")
     if not _check(folder):
         sys.exit(1)

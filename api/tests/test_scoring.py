@@ -76,6 +76,18 @@ def test_below_the_baseline_adds_no_time():
     assert score_task([Sub("a", 1, at(20), test=0.5)], "test", 0.5, 0.9, "higher", T0)[1].minutes is None
 
 
+def test_a_problem_is_ranked_by_raw_score_alone():
+    # All of these are under the baseline of 2.0 (0 points), and still in order.
+    subs = [Sub("a1", 1, at(5), 2.9), Sub("a2", 1, at(9), 2.454), Sub("b", 2, at(3), 2.454), Sub("c", 3, at(1)),
+            Sub("d", 4, at(20), 2.1), Sub("g", 9, at(30), 2.2), Sub("e", 5, at(9), 2.454)]
+    cells = score_task(subs, "validation", 2.0, 1.0, "lower", T0, guests={9})
+    assert {who: (c.rank, c.raw) for who, c in cells.items()} == {
+        4: (1, 2.1), 9: (2, 2.2), 2: (2, 2.454), 1: (3, 2.454), 5: (3, 2.454), 3: (None, None)}
+    assert cells[1].submission_id == "a2" and cells[1].points == 0
+    up = score_task(subs, "validation", 2.0, 3.0, "higher", T0)
+    assert (up[1].rank, up[1].raw, up[4].rank) == (1, 2.9, 5)
+
+
 def test_ranks_are_shared_and_ignore_the_order_of_addition():
     rows = [Row(i, {k: Cell(p, p, 1.0) for k, p in cells}) for i, cells in enumerate([
         [("a", 0.1), ("b", 0.2), ("c", 0.3)], [("a", 0.3), ("b", 0.2), ("c", 0.1)], [("a", 0.0)]])]

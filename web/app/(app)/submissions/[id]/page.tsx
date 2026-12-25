@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/action-button";
 import { Elapsed } from "@/components/clock";
+import { Live } from "@/components/live";
 import { Confetti } from "@/components/motion";
 import { Bones, Facts, Head, Page, Section, Waiting } from "@/components/page";
-import { WaitFor } from "@/components/refresh";
 import { Status, Verdict, verdictTone, verdictWord } from "@/components/status";
 import { Track } from "@/components/track";
 import { fmtMinutes, fmtScore, fmtSeconds, fmtStamp } from "@/lib/format";
@@ -17,7 +17,7 @@ import {
   submission,
 } from "@/lib/play";
 import { requireUser } from "@/lib/user";
-import { checkSubmission, rejudge } from "../../actions";
+import { rejudge } from "../../actions";
 
 type Props = PageProps<"/submissions/[id]">;
 
@@ -96,7 +96,7 @@ async function SubmissionView({ params }: Props) {
 function Pending({ s }: { s: Submission }) {
   return (
     <section className="panel result" aria-label="Progress">
-      <WaitFor id={s.id} status={s.status} ask={checkSubmission} />
+      <Live rows={[s]} />
       <p className="verdict-word" role="status">
         <Verdict s={s} />
       </p>

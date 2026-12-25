@@ -29,6 +29,7 @@ PACKAGES = {
 }
 PINS = [pin for pins in PACKAGES.values() for pin in pins]
 MEMORY_MB = 32 * 1024  # what one submission may use
+CPUS = 4  # and how many processor cores, at most
 SYSTEM = "libgomp1"  # lightgbm needs it and doesn't bring it
 ENV = Path(__file__).resolve().parents[1] / "env"
 DOCKERFILE = f"""\

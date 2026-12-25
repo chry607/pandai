@@ -16,6 +16,7 @@ Run test and submit inside the problem's folder. Without a file they take soluti
 (or solution.ipynb).
 
     pandai --update                    get the newest pandai
+    pandai --version                   which one this is
 
 Problem setters:
     pandai create task                    make a problem from a table: a few questions, no code
@@ -33,6 +34,7 @@ import argparse
 import getpass
 import sys
 import uuid
+from importlib import metadata
 
 from icaic_cli import coach, create, student
 from icaic_cli.client import DEFAULT_API, ApiError, api, load_config, save_config
@@ -66,9 +68,16 @@ class Update(argparse.Action):
         parser.exit()
 
 
+class Version(argparse.Action):
+    def __call__(self, parser, *_):
+        print("pandai", metadata.version("pandai"))
+        parser.exit()
+
+
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="pandai", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--update", action=Update, nargs=0, help="get the newest pandai, and the contest packages if you have them")
+    ap.add_argument("--version", action=Version, nargs=0, help="which pandai this is")
     sub = ap.add_subparsers(dest="cmd", required=True, metavar="command")
 
     def command(name, fn, help, parent=sub):

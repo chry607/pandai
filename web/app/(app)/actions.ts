@@ -57,15 +57,6 @@ export async function finishSubmission(id: string): Promise<Done> {
   return r.ok ? { ok: true } : r;
 }
 
-/** A submission's state; asking makes the API record the result once the judge is done. */
-export async function checkSubmission(id: string): Promise<string | null> {
-  await requireUser();
-  const r = await callApi<{ status: string }>(
-    `/submissions/${encodeURIComponent(id)}`,
-  );
-  return r.ok ? r.data.status : null;
-}
-
 /** Problem setters: score the same file again, after a judge failure or a fixed problem. */
 export async function rejudge(id: string): Promise<Done> {
   await requireSetter();

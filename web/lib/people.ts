@@ -95,13 +95,11 @@ export async function entrants(me: User, contestId: string) {
   return rows;
 }
 
-/** What the leaderboard adds to the API's rows: titles, friends and how ratings moved. */
+/** What the leaderboard adds to the API's rows: titles and friends. */
 export type BoardPeople = {
   people: Record<number, Person>;
   /** Participants who are a friend, or have one on their team. */
   friends: number[];
-  /** Once a rated contest is final. */
-  moves: Record<number, { before: number; after: number }>;
 };
 
 export async function boardPeople(
@@ -115,18 +113,11 @@ export async function boardPeople(
         where m.contest_id = $1 and f.user_id = $2`,
       [c.id, me.id],
     );
-    return { people: {}, friends: rows.map((r) => r.id), moves: {} };
+    return { people: {}, friends: rows.map((r) => r.id) };
   }
-  const [people, { rows }] = await Promise.all([
-    peopleById(me, ids),
-    pool.query<{ id: number; before: number; after: number }>(
-      "select user_id::int as id, before, after from ratings where contest_id = $1",
-      [c.id],
-    ),
-  ]);
+  const people = await peopleById(me, ids);
   return {
     people: Object.fromEntries(people),
     friends: [...people.values()].filter((p) => p.friend).map((p) => p.id),
-    moves: Object.fromEntries(rows.map(({ id, ...m }) => [id, m])),
   };
 }

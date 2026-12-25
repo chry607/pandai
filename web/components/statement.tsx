@@ -8,7 +8,7 @@ export async function Statement({ p }: { p: Problem }) {
     return (
       <p className="empty">
         <strong>The statement could not be loaded.</strong>
-        It is also in the problem’s kit, as statement.md.
+        It is also in the problem’s folder, as statement.md.
       </p>
     );
   return (

@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Clock } from "@/components/clock";
+import { Live } from "@/components/live";
 import { Bones, Head, Page, Section, Waiting } from "@/components/page";
 import { schedule, shape } from "@/components/phase";
 import { due, Progress } from "@/components/plans";
@@ -156,6 +157,7 @@ async function Practice() {
               </Link>
             }
           >
+            <Live rows={recent} />
             <SubmissionsTable rows={recent} problem />
           </Section>
         )}

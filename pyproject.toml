@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pandai"
-version = "0.1.0"
+version = "0.3.0"                  # raise it with every change to cli/ or grader/: `pandai --update` and `--version` show it
 description = "ICAIC practice platform: practise, submit, and write tasks"
 requires-python = ">=3.12,<3.14"  # the judge runs 3.13; numpy 2.5 needs 3.12, gensim has no build for 3.14
 dependencies = ["numpy>=2", "pyyaml>=6", "pydantic>=2"]
@@ -28,8 +28,8 @@ contest = ["torch==2.14.1", "torchvision==0.29.2", "torchaudio==2.11.1", "transf
 pandai = "icaic_cli.main:main"
 
 [tool.setuptools]
-packages = ["grader", "grader.sandbox", "icaic_cli"]
-package-dir = { "icaic_cli" = "cli/icaic_cli" }
+packages = ["grader", "grader.sandbox", "icaic_cli", "pandai"]
+package-dir = { "icaic_cli" = "cli/icaic_cli", "pandai" = "cli/pandai" }
 
 [tool.setuptools.package-data]
 icaic_cli = ["example.csv", "template/*", "template/*/*"]

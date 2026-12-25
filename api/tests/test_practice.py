@@ -24,7 +24,9 @@ def test_practice_from_download_to_leaderboard(world):
                                                                 for s in r["splits"]}}
     done = ana.get(f"/submissions/{sid}").json()
     assert (done["kind"], done["verdict"], done["wall_s"]) == ("predictions", "OK", 3)
-    rows = ben.get("/tasks/tab/leaderboard").json()["rows"]
+    board = ben.get("/tasks/tab/leaderboard").json()
+    rows = board["rows"]
+    assert board["split"] == "validation"                             # no test scores before a contest is over
     assert [(x["name"], x["rank"], x["raw"], round(x["points"], 4), x["me"]) for x in rows] == [("ana", 1, 0.85, 79.3651, False)]
     assert world.sql("select count(*) as n from input_downloads where user_id = %s", ana.id)[0]["n"] == 2
 
@@ -86,6 +88,12 @@ def test_after_its_contest_practice_includes_the_test_split(world):
     ana.get(f"/contests/{cid}/leaderboard")                           # finalizes it
     r = ana.post("/tasks/tab/hidden-inputs-link").json()
     assert r["splits"] == ["prevalidation", "validation", "test"]
+    ben = world.user("ben")
+    for person, scores in ((ana, {"validation": 0.9, "test": 0.7}), (ben, {"validation": 0.8, "test": 0.75})):
+        world.finish(person.practise("tab").json()["id"], **scores)
+        person.get("/submissions")
+    got = ana.get("/tasks/tab/leaderboard").json()                    # ranked on the hidden test data
+    assert got["split"] == "test" and [(x["name"], x["raw"]) for x in got["rows"]] == [("ben", 0.75), ("ana", 0.7)]
 
 
 def test_visibility_set_by_the_coach(world):

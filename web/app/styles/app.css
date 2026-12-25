@@ -836,6 +836,13 @@ select.input {
   scrollbar-width: none;
   white-space: nowrap;
 }
+.command[data-cell] {
+  align-items: flex-start;
+}
+.command[data-cell] code {
+  white-space: pre;
+  line-height: 1.6;
+}
 .copy {
   position: relative;
   display: grid;
@@ -1025,12 +1032,12 @@ select.input {
   font-size: 0.9375rem;
   font-weight: 600;
 }
-.board .board-track {
-  width: 26%;
-}
-.board .board-total {
+.board .board-score {
   font-size: 0.9375rem;
   font-weight: 600;
+}
+.board-box {
+  max-width: 44rem;
 }
 
 /* ── The sun, the sky and the track ─────────────────────────────────────────── */
@@ -1745,41 +1752,6 @@ select.input {
     padding: 20px 18px;
   }
   .sky-times .at-freeze {
-    display: none;
-  }
-  /* The board keeps every problem: rank, who and total, then one cell per problem below. */
-  .table.board tr {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 6px 0;
-  }
-  .table.board .board-rank {
-    flex: 0 0 1.75rem;
-    text-align: left;
-  }
-  .table.board .board-who {
-    flex: 0 0 calc(100% - 7.75rem);
-  }
-  .table.board .board-total {
-    flex: 0 0 6rem;
-  }
-  .table.board .board-cell {
-    flex: 1 0 28%;
-    order: 1;
-    padding-left: 1.75rem;
-    font-size: 0.8125rem;
-    text-align: left;
-  }
-  .table.board .board-cell + .board-cell {
-    padding-left: 0;
-  }
-  .table.board .board-cell::before {
-    margin-right: 6px;
-    color: var(--muted);
-    content: attr(data-label);
-  }
-  .table.board .board-cell .sub {
     display: none;
   }
 }

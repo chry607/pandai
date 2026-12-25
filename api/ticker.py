@@ -17,7 +17,7 @@ import tasks
 from db import connect
 
 log = logging.getLogger(__name__)
-BUSY_S = 20          # between looks while something is being graded
+BUSY_S = 4           # between looks while something is being graded: people watch the page for it
 IDLE_S = 3600        # otherwise, unless a contest starts or ends sooner
 
 

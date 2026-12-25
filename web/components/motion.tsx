@@ -133,12 +133,21 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
   );
 }
 
-/** One line for the terminal, ready to copy. */
-export function Command({ children }: { children: string }) {
+/** One line for the terminal, or a notebook's cell with several, ready to copy. */
+export function Command({
+  children,
+  cell,
+}: {
+  children: string;
+  cell?: boolean;
+}) {
   return (
-    <div className="command">
+    <div className="command" data-cell={cell || undefined}>
       <code>{children}</code>
-      <CopyButton text={children} label={`Copy: ${children}`} />
+      <CopyButton
+        text={children}
+        label={cell ? "Copy the cell" : `Copy: ${children}`}
+      />
     </div>
   );
 }

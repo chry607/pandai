@@ -21,3 +21,13 @@ export const INSTALL = `pip install "pandai[contest] @ ${REPO}/archive/refs/head
 export const LOGIN = isProduction
   ? "pandai login"
   : `pandai login --api ${process.env.API_URL}`;
+
+/** The first cell of a Colab notebook for one problem. It keeps Colab's own PyTorch: no [contest]. */
+export const colabCell = (problem: string) =>
+  [
+    `!pip install -q "pandai @ ${REPO}/archive/refs/heads/${BRANCH}.tar.gz"`,
+    "import pandai",
+    isProduction
+      ? `pandai.start("${problem}")`
+      : `pandai.start("${problem}", api="${process.env.API_URL}")`,
+  ].join("\n");

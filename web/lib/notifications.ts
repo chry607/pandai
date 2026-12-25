@@ -16,18 +16,50 @@ export type Note = {
 
 /** An announcement that pops up, on whatever page somebody is. */
 export type Bulletin = { id: string; text: string; href: string };
-export type Unread = { count: number; bulletins: Bulletin[] };
+/** A contest I am in that is on (left > 0, in ms) or has just ended. */
+export type Ending = {
+  id: string;
+  title: string;
+  left: number;
+  final: boolean;
+};
+export type Unread = {
+  count: number;
+  bulletins: Bulletin[];
+  endings: Ending[];
+};
 
-/** What is new for me. An old announcement no longer interrupts anybody. */
+/** What is new for me. An old announcement or ending no longer interrupts anybody. */
 export async function unread(me: User) {
   const { rows } = await pool.query<Unread>(
     `select count(*)::int as count,
             coalesce(json_agg(json_build_object('id', id::text, 'text', text, 'href', href) order by at)
-              filter (where kind = 'announcement' and at > now() - interval '12 hours'), '[]') as bulletins
+              filter (where kind = 'announcement' and at > now() - interval '12 hours'), '[]') as bulletins,
+            (select coalesce(json_agg(json_build_object('id', c.id::text, 'title', c.title,
+                      'left', (extract(epoch from c.end_at - now()) * 1000)::bigint,
+                      'final', c.finalized_at is not null) order by c.end_at desc), '[]')
+               from contests c
+              where c.start_at <= now() and c.end_at > now() - interval '12 hours'
+                and (c.created_by = $1
+                  or exists (select 1 from contest_team_members m where m.contest_id = c.id and m.user_id = $1)
+                  or c.kind = 'individual' and exists (select 1 from contest_entries e
+                       where e.contest_id = c.id and e.participant_id = $1))) as endings
        from notifications where user_id = $1 and read_at is null`,
     [me.id],
   );
   return rows[0];
+}
+
+/**
+ * Opening the page a notification leads to is reading it; the page that lists them shows them all.
+ * An announcement that is read this way doesn't pop up any more: its page shows it.
+ */
+export async function readOn(me: User, path: string) {
+  await pool.query(
+    `update notifications set read_at = now() where user_id = $1 and read_at is null
+        and ($2 = '/notifications' or split_part(split_part(href, '#', 1), '?', 1) = $2)`,
+    [me.id, path],
+  );
 }
 
 export async function notifications(me: User) {

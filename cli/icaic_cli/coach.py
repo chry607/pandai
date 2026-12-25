@@ -1,5 +1,6 @@
 """What problem setters run: write, test and publish task packages."""
 import importlib.util
+import re
 import shutil
 import sys
 import tempfile
@@ -92,6 +93,21 @@ def check(folder: Path) -> bool:
     return True
 
 
+def _hardware_note(folder: Path) -> str | None:
+    """Where task.yaml's `gpu` and the reference solution disagree. A guess from its text, so it only tells."""
+    from grader import taskpkg
+
+    spec = taskpkg.load_spec(folder)
+    code = (folder / f"reference{spec.ext}").read_text(encoding="utf-8")
+    if not spec.gpu and "cuda" in code:
+        return ("The reference solution uses a GPU (cuda), but task.yaml says `gpu: false`: the judge will run every "
+                "solution on a CPU. If the problem needs a GPU, change that line to `gpu: true`.")
+    if spec.gpu and not re.search(r"cuda|Trainer|Accelerator|device_map|accelerator|\bGPU\b", code):
+        return ("task.yaml says `gpu: true`, but the reference solution doesn't seem to use a GPU. A GPU costs more for "
+                "every submission. If a CPU is enough, change that line to `gpu: false`.")
+    return None
+
+
 def test(a):
     from grader import local
 
@@ -102,6 +118,8 @@ def test(a):
         sys.exit(0 if j.verdict == "OK" else 1)
     if not check(folder):
         sys.exit(1)
+    if note := _hardware_note(folder):
+        print(f"\nNote: {note}")
     print(f"\nReady to publish: `pandai task publish {a.folder}`. For a blind solve first: `pandai task kit {a.folder}`")
 
 
@@ -137,6 +155,8 @@ def publish(a):
     folder = _checked(a.folder)
     cfg = load_config()
     api(cfg, "GET", "/me")  # not logged in, or not a setter's token: said before the checks, not after
+    if (note := _hardware_note(folder)) and not a.yes:
+        _ask(f"{note}\nPublish it as it is?")
     if not a.skip_checks:
         _check_first(folder)
     with tempfile.TemporaryDirectory() as tmp:

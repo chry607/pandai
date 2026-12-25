@@ -181,6 +181,8 @@ def create(req: NewSubmission, user=Depends(current_user), conn=Depends(get_conn
         tv, team = _contest_entry(conn, user, req.task_id, contest_id)
     elif is_setter(user):  # testing a problem before students see it
         tv, team = current_version(conn, req.task_id), None
+        if virtual_mock(conn, user["id"], tv):  # nobody's code runs on the judge in one
+            raise HTTPException(409, "your virtual mock is on: `pandai submit` runs your solution on your own computer")
     else:  # `pandai submit` practises by itself where that is possible, since Dec 24, 2026
         old = conn.execute(f"select 1 from tasks t where id = %s and open_at is not null and not {IN_OPEN_CONTEST}",
                            (req.task_id,)).fetchone()

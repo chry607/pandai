@@ -49,7 +49,7 @@ pandai result <id>           # one of them again; `pandai status` shows the ids
 - There is **no submission limit** in practice, before a mock or after it. Only mocks have one. Sending the same outputs twice is refused.
 - You see the score on the **validation** data. The **test** score shows too once a contest with that problem is over, or from the start if the problem setter chose that.
 - Only you and the problem setters can open or download your file. Everybody sees your best score on the problem's page.
-- **The judge's limits hold in practice too**, for `pandai test` and `pandai submit`. A run that goes past the problem's time limit is stopped (`TLE`), and so is one that uses more than 32 GB of memory, or all the memory your computer has if that is less (`MLE`). Your computer isn't the judge, though: a GPU problem can run out of time on a laptop and be fine on a T4.
+- **The judge's limits hold in practice too**, for `pandai test` and `pandai submit`. A run that goes past the problem's time limit is stopped (`TLE`), and so is one that uses more than 32 GB of memory, or all the memory your computer has if that is less (`MLE`). A computer with fewer cores than the judge's 4 gets more time, in the same measure. Your computer isn't the judge, though: a GPU problem can run out of time on a laptop and be fine on a T4.
 
 **Interactive problems**, such as "Lost in the Fog", are different in practice. Their hidden data would be the answer, so nobody gets it: `pandai submit` plays the public games and sends your file with the score your computer worked out. The website says so beside the score, and there is no ranking.
 
@@ -64,10 +64,12 @@ pandai result <id>           # one of them again; `pandai status` shows the ids
 ## Contests
 **Before.** Register on the contest's page, so the others see that you are in. Your first submission registers you too. **Add it to your calendar** does what it says, with a reminder a quarter of an hour before.
 
-**During.** The problems appear on the contest's page when it starts. Get them with `pandai get <problem>` or **Download the kit**, work on them, and submit:
+**During.** The problems appear on the contest's page when it starts. Each problem shows the two commands to copy: `pandai get <problem>` brings its folder to your computer, `pandai submit` sends your solution. You can submit in two ways:
 
-- on the website: open the problem in the contest, choose your file, **Submit**; or
-- in the problem's folder: `pandai submit`.
+- in the terminal, inside the problem's folder: `pandai submit`; or
+- on the website: open the problem in the contest, choose your file, **Submit**.
+
+The result appears on the page by itself. The contest's **Submissions** tab lists what you sent, one problem at a time.
 
 You submit **one file**, `solution.py` or `solution.ipynb`, up to 10 MB. It trains and predicts on the judge within the time limit. There is **no internet** there, so nothing can be downloaded while it runs.
 
@@ -80,31 +82,33 @@ You submit **one file**, `solution.py` or `solution.ipynb`, up to 10 MB. It trai
 **How a submission is scored.** One run covers three hidden parts of the data:
 
 1. **Prevalidation**, a small part, scored first. If your solution fails, this is where you see the error message and the traceback.
-2. **Validation**. You see the score, and the leaderboard uses it during the contest. The time and memory you see are rounded up, to 10 s and 256 MB.
-3. **Test**. You see nothing until the contest is over. It decides the final ranking.
+2. **Validation**. You see the score, and the leaderboards use it during the contest. The time and memory you see are rounded up, to 10 s and 256 MB.
+3. **Test**. You see nothing until the contest is over. It decides the final result.
 
-**Points.** For each problem the baseline is worth 0 points. 100 points is the setter's reference solution (slightly less than its full score), or the best submission if somebody beats that. Equal totals are ranked by time: from the start to the submission that scored, added up over the problems.
+**Leaderboards.** Each problem has its own: place, name and score, the best score first. Between equal scores the one sent earlier ranks higher. During a contest they show validation scores; when it is over, and in practice after it, they show scores on the hidden test data.
+
+**Points** turn the scores of different problems into one scale, for the ratings and the bars beside your scores. For each problem the baseline is worth 0 points. 100 points is the setter's reference solution (slightly less than its full score), or the best submission if somebody beats that. Equal totals are ranked by time: from the start to the submission that scored, added up over the problems.
 
 **Submissions are limited** for each problem, usually to 10 on a CPU problem and 6 on a GPU problem; the contest page shows how many you have left. A run that fails costs one. A file you already sent is refused and costs nothing. If the judge itself fails, the submission doesn't count. Two of yours can be graded at the same time. A submission can't be taken back.
 
 **Pick your finals.** Tick up to **two** submissions for each problem before the end; the better one on the test data counts. Where you pick fewer, your best ones on validation fill the places.
 
-**The freeze.** Near the end the leaderboard may stop moving. You still see your own scores.
+**The freeze.** Near the end the leaderboards may stop moving. You still see your own scores.
 
 **Questions.** Ask about a problem in the contest's **Questions** tab. Answers for everyone and announcements appear there too, and an announcement also pops up on whatever page you have open. The forum is read-only while a contest runs.
 
 **Teams.** In a team contest three people compete as one: the submissions, the limit and the finals are shared, and anyone on the team can submit.
 
-When a contest ends and the last submissions are graded, the final ranking appears and its problems open for practice.
+When a contest ends, a message says so on whatever page you have open. Once the last submissions are graded, the leaderboards show the final scores and its problems open for practice.
 
 ## The leaderboard and ratings
 | Shown as | Meaning |
 |---|---|
 | a number | Official: a place, and in a rated contest a new rating |
-| `*` | Out of competition: scored like everybody and shown with the place it would have had, in brackets. Nobody else's points or places change. Problem setters always are; you can choose it until your first submission |
+| `*` | Out of competition: scored like everybody and shown with the place it would have had, in brackets. Nobody else's place changes. Problem setters always are; you can choose it until your first submission |
 | `#` | A virtual mock, after the contest. Only you see yours |
 
-Switch between everyone, the official ranking and your friends above the table.
+Choose the problem above the table, and whether you see everyone, only who is official, or your friends.
 
 **Ratings** follow the formula Codeforces uses. Everybody starts at 1500. After a rated contest, finishing higher than your rating predicts raises it, finishing lower takes some away, and the changes add up to zero. Team contests and practice are never rated.
 
@@ -116,7 +120,7 @@ Switch between everyone, the official ranking and your friends above the table.
 | from 1600 | Noon |
 | from 1800 | Zenith |
 
-**Virtual mocks.** Missed a contest, or want another go? Open it under [Contests](/contests) and press **Start a virtual mock**. You get the same length of time and the same submission limits, on your own clock. Send your solutions with `pandai submit`: they run on your computer, and your best two on validation become your finals. You are ranked among the final standings, where only you see it, and the official results don't change. Once a problem's limit is used up you can still submit, but that is practice and doesn't count in the virtual mock. Interactive problems can't be ranked in one.
+**Virtual mocks.** Missed a contest, or want another go? Open it under [Contests](/contests) and press **Start a virtual mock**. You get the same length of time and the same submission limits, on your own clock. Send your solutions with `pandai submit`: they run on your computer, never on the judge, and your best two on validation become your finals. You are ranked among the final standings, where only you see it, and the official results don't change. Once a problem's limit is used up you can still submit, but that is practice and doesn't count in the virtual mock. Interactive problems can't be ranked in one.
 
 ## Your account, friends and the forum
 - **[Your account](/account):** a handle (the name everybody sees instead of your real one), a picture, a few words about you, the colours of the website, less motion, and which notifications you want.
@@ -136,40 +140,25 @@ Switch between everyone, the official ranking and your friends above the table.
 
 **In a notebook**, the code cells run from top to bottom in one go. Lines that start with `%` or `!` are skipped, so `!pip install` does nothing on the judge. Everything at the top level counts towards the time.
 
-## No GPU? Use Kaggle or Colab
-Both have a free T4, the judge's GPU, and Python 3.13. Use your own account and keep the notebook **private**.
-
-1. **Token.** Add your token as a secret named `PANDAI_TOKEN` (Kaggle: Add-ons › Secrets; Colab: the key icon on the left).
-2. **GPU.** Choose a T4. On Kaggle also turn the internet on.
-3. **First cell:**
+## No fast computer? Use Colab or Kaggle
+Both are free and have a T4, the judge's GPU. On every problem's page, **No fast computer? Use Google Colab** shows the cell to copy. It looks like this:
 
 ```python
-PROBLEM = "shapes-demo"                  # its name in `pandai get`
-import os
-
-try:                                     # Kaggle
-    from kaggle_secrets import UserSecretsClient
-    os.environ["PANDAI_TOKEN"] = UserSecretsClient().get_secret("PANDAI_TOKEN")
-except ImportError:                      # Colab
-    from google.colab import userdata
-    os.environ["PANDAI_TOKEN"] = userdata.get("PANDAI_TOKEN")
-os.environ["CUDA_VISIBLE_DEVICES"] = "0"  # Kaggle gives you two T4s, the judge has one
-
-!pip install -q "pandai[contest] @ https://github.com/chry607/pandai/archive/refs/heads/main.tar.gz"
-!pandai get {PROBLEM}
-%cd {PROBLEM}
+!pip install -q "pandai @ https://github.com/chry607/pandai/archive/refs/heads/main.tar.gz"
+import pandai
+pandai.start("shapes-demo")      # the problem's name in `pandai get`
 ```
 
-4. **Your solution.** Bring the file in (upload it, or clone your own private repository) and name it:
+1. Open a [new notebook](https://colab.research.google.com/#create=true). For a GPU problem choose **Runtime › Change runtime type › T4 GPU** first. (Kaggle: choose a T4 and turn the internet on.)
+2. Paste the cell and run it. It asks for your token, gets the problem, shows the statement with its pictures, and adds a cell that holds the starter file.
+3. Write your solution in that cell. Its first line, `%%solution`, saves it as your solution file each time you run it.
+4. Run `!pandai test`, then `!pandai submit`, each in a cell of its own.
 
-```python
-!pandai test /path/to/solution.ipynb
-!pandai submit /path/to/solution.ipynb
-```
+`pandai.data()` gives you exactly what the judge hands to your functions, to look at in a cell. To be asked for the token only once, save it as a secret named `PANDAI_TOKEN` (Colab: the key icon on the left; Kaggle: Add-ons › Secrets). Keep the notebook **private**.
 
-If PyTorch doesn't find the GPU after the install, restart the session and install `pandai` without `[contest]`: that keeps the notebook's own PyTorch.
+**Is it fair?** In a contest every solution runs on the judge, so your computer makes no difference to the result. In practice and in virtual mocks it runs where you are, so a computer with fewer processor cores than the judge's 4 gets a longer time limit: with 2 cores twice as long, with 1 core four times. `pandai` tells you when it does that. Memory can't be made up for: a run stops at what the computer has.
 
-A T4 on Kaggle or Colab is a good guide to your time on the judge. A laptop isn't.
+Colab brings its own versions of the packages, so `pandai` warns that scores may differ a little. If a package is missing, install it in a cell, for example `%pip install catboost`. A notebook that is closed loses its files: what you submitted is on the website.
 
 ## When something goes wrong
 | You see | Do this |

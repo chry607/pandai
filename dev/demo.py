@@ -46,6 +46,7 @@ def main():
         "API_URL": f"http://localhost:{PORTS['api']}",
         # these would come from web/.env.development.local and lead to the real Neon
         "NEON_API_KEY": "", "NEON_BRANCH_ID": "", "NEON_FUNCTION_HOST_SUFFIX": "",
+        "NEON_REALTIME_URL": "", "NEON_REALTIME_SECRET": "",
     }
     running = []
 

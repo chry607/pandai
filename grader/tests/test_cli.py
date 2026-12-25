@@ -125,6 +125,8 @@ def test_create_makes_a_finished_problem_from_the_example(tmp_path):
     folder = tmp_path / "reactor-yield"
     assert "catalyst" in (folder / "statement.md").read_text() and "yield_percent" not in (folder / "data/private/test/inputs/X.csv").read_text()
     assert "Note: the starter" not in r.stdout                       # it runs, and earns nothing
+    assert "def train(train: pd.DataFrame) -> Any:" in (folder / "starter/solution.py").read_text()
+    assert "guess.uniform(" in (folder / "starter/solution.py").read_text()
     r = cli("create", "task", "Reactor yield", cwd=tmp_path)
     assert r.returncode != 0                                         # the folder is never written over
 
@@ -139,16 +141,27 @@ def test_create_takes_a_messy_table_and_a_new_one_later(tmp_path):
     typed = "Safe water\nWhich wells are safe?\nnowhere.csv\nbook.xlsx\n'my water.csv'\nblue\nnoise?\n5\n9\n3\n2\nsafe?\n1\n"
     r = cli("task", "create", cwd=tmp_path, typed=typed)
     assert r.returncode == 0 and "Your problem is ready" in r.stdout, r.stdout + r.stderr
+    assert "Note:" not in r.stdout                                   # guesses among the kinds earn nothing either
     for said in ("There is no file nowhere.csv", "Save the table as CSV", "Type the column's name", "2 rows are left out", "Type a number from 1 to 3", "Not possible: safe?"):
         assert said in r.stdout, said
     folder = tmp_path / "safe-water"
     assert (folder / "starter/solution.ipynb").exists() and "No," not in (folder / "data/public/train.csv").read_text()
     assert "Señorita" in (folder / "statement.md").read_text()
 
+
+    def example():
+        """The rows with answers that the statement shows are always training rows: anything else gives hidden answers away."""
+        shown = (folder / "statement.md").read_text().split("## An example")[1].split("\n## ")[0]
+        rows = [[c.strip() for c in line.strip("|").split("|")] for line in shown.splitlines() if line.startswith("| ")][1:]
+        train = [",".join(line.split(",")) for line in (folder / "data/public/train.csv").read_text().splitlines()[1:]]
+        assert len(rows) == 3 and all(",".join(r) in train for r in rows), (rows, train[:3])
+        return rows
+    old = example()
     before = (folder / "data/private/test/labels/y.csv").read_text()
     (tmp_path / "new.csv").write_text("\n".join(text[:300]).replace("ñ", "n"))
     r = cli("task", "data", "safe-water", "new.csv", cwd=tmp_path)
-    assert r.returncode == 0 and "doesn't run" not in r.stdout and before != (folder / "data/private/test/labels/y.csv").read_text(), r.stdout + r.stderr
+    assert r.returncode == 0 and "Note:" not in r.stdout and before != (folder / "data/private/test/labels/y.csv").read_text(), r.stdout + r.stderr
+    assert example() != old
     (tmp_path / "bad.csv").write_text("pH;noise\n1;2\n")
     r = cli("task", "data", "safe-water", "bad.csv", cwd=tmp_path)
     assert r.returncode != 0 and "no column Farm, name, safe?" in r.stderr
@@ -197,7 +210,7 @@ def installed(monkeypatch):
 
     def make(tool, *, origin=None, versions=None):
         files = {"INSTALLER": tool + "\n", "direct_url.json": json.dumps(origin or {"url": ARCHIVE, "archive_info": {}})}
-        have = dict(pin.split("==") for pin in image.PINS) | (versions or {})
+        have = dict(pin.split("==") for pin in image.PINS) | {"pandai": "0.3.0"} | (versions or {})
         ran = []
         monkeypatch.setattr(update.metadata, "distribution", lambda _: SimpleNamespace(read_text=files.get))
         monkeypatch.setattr(update.metadata, "version", have.get)
@@ -223,6 +236,11 @@ def test_update_leaves_versions_somebody_chose_alone(installed, capsys):
     update.update()
     assert ran[0][-1] == f"pandai @ {ARCHIVE}" and len(ran) == 1
     assert f'"pandai[contest] @ {ARCHIVE}"' in capsys.readouterr().out                 # how to get the judge's
+
+
+def test_the_version_is_told(tmp_path):
+    from importlib import metadata
+    assert cli("--version", cwd=tmp_path).stdout == f"pandai {metadata.version('pandai')}\n"
 
 
 def test_update_runs_nothing_where_it_can_not(installed, monkeypatch, capsys):
@@ -259,6 +277,17 @@ def test_a_problem_that_fails_the_checks_is_not_uploaded(tmp_path, monkeypatch, 
     with pytest.raises(SystemExit, match="the upload begins"):       # a good one gets there
         main.main()
     assert asked == ["/me", "/admin/tasks/uploads"]
+
+    settings, code = tmp_path / "yield" / "task.yaml", (tmp_path / "yield" / "reference.py").read_text()
+    for gpu, solution, said in (("false", code + "\n# device cuda", "will run every solution on a CPU"),
+                                ("true", code, "doesn't seem to use a GPU")):
+        settings.write_text(re.sub("gpu: .*", f"gpu: {gpu}", settings.read_text()))
+        (tmp_path / "yield" / "reference.py").write_text(solution)
+        with pytest.raises(SystemExit, match=said):                  # asked first, and nobody is there to answer
+            main.main()
+    settings.write_text(settings.read_text().replace("gpu: true", "gpu: false"))
+    assert asked[2:] == ["/me", "/me"]
+    del asked[2:]
 
     (tmp_path / "yield" / "reference.py").write_text((tmp_path / "yield" / "baseline.py").read_text())
     with pytest.raises(SystemExit, match="Nothing was uploaded"):
